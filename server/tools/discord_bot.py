@@ -31,6 +31,9 @@ from discord_bot_core import (
     CompareResult,
     DIFFICULTY_NAMES,
     MAX_DISCORD_LINKS_PER_ACCOUNT,
+    MAX_MEMORIES,
+    MIN_MEMORIES,
+    MemoriesUpdateResult,
     PermissionDenied,
     Profile,
     ProgressSummary,
@@ -44,6 +47,7 @@ from discord_bot_core import (
     difficulty_name,
     format_score_arcaea,
     format_score_commas,
+    validate_memories,
     validate_password,
     validate_username,
 )
@@ -586,11 +590,12 @@ def help_embed_for_category(category: str) -> discord.Embed:
         view_url, download_url = _external_api_doc_urls()
         embed = discord.Embed(title="Demiurge · Account & Security", color=SUCCESS_COLOR)
         embed.add_field(
-            name="/account · /default · /create · /link · /dev_key",
+            name="/account · /default · /memories · /create · /link · /dev_key",
             value=(
                 "Create or manage up to 3 linked Discord accounts per Akaine account.\n"
                 "• **Default account** sets which account quick commands (`/rs`, `/b30n`, `/profile`, ...) use (`⭐ Set Default` in `/account` or `/default <account>`).\n"
-                "• **Primary link** controls Rename, Password reset, and Remove other Discords.\n"
+                f"• **Memories** (`/memories <{MIN_MEMORIES}-{MAX_MEMORIES}>` or `💎 Memories` in `/account`): set memories between `{MIN_MEMORIES}` and `{MAX_MEMORIES:,}` once every 30 minutes.\n"
+                "• **Primary link** controls Memories, Rename, Password reset, and Remove other Discords.\n"
                 f"• **Developer API** (`/dev_key`): issue your personal read-only Bearer key (`60 req / 60s`, public profiles only) · [View Docs]({view_url}) · [Download .md]({download_url}).\n"
                 "• **Brute-force lockout** protects `/link` after 5 failed attempts; **DM alerts** notify owners on new links."
             ),
@@ -621,10 +626,29 @@ def help_embed_for_category(category: str) -> discord.Embed:
     )
     embed.add_field(
         name="Account",
-        value="`/account` · `/default` · `/create` · `/link` · `/dev_key`",
+        value="`/account` · `/default` · `/memories` · `/create` · `/link` · `/dev_key`",
         inline=False,
     )
     embed.set_footer(text="Demiurge · Use the dropdown menu for detailed command usage.")
+    return embed
+
+
+def _memories_updated_embed(result: MemoriesUpdateResult) -> discord.Embed:
+    embed = discord.Embed(
+        title="Memories updated",
+        description=(
+            f"**{discord.utils.escape_markdown(result.account.username)}** "
+            f"(`{result.account.user_code}`)\n"
+            f"Memories: `{result.previous_memories:,}` -> **`{result.new_memories:,}`**"
+        ),
+        color=SUCCESS_COLOR,
+    )
+    embed.add_field(
+        name="Cooldown",
+        value=f"Next change allowed <t:{result.next_allowed_at}:R> (once every 30 minutes).",
+        inline=False,
+    )
+    embed.set_footer(text="Restart or refresh Akaine if the game is currently open.")
     return embed
 
 
@@ -1408,6 +1432,44 @@ class ResetPasswordModal(GuardedModal, title="Reset password"):
             await handle_interaction_error(interaction, error)
 
 
+class SetMemoriesModal(GuardedModal, title="Set memories"):
+    memories = discord.ui.TextInput(
+        label="Memories (0 - 9999)",
+        placeholder="0 to 9999 (once every 30 minutes)",
+        min_length=1,
+        max_length=4,
+    )
+
+    def __init__(self, bot: LygusBot, user_id: int) -> None:
+        super().__init__()
+        self.bot = bot
+        self.user_id = user_id
+
+    async def on_submit(self, interaction: discord.Interaction) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            amount = validate_memories(str(self.memories.value))
+            result = await asyncio.to_thread(
+                self.bot.repository.set_memories,
+                interaction.user.id,
+                self.user_id,
+                amount,
+            )
+            LOGGER.info(
+                "Memories updated via modal: discord_id=%s user_id=%s %d->%d",
+                interaction.user.id,
+                result.account.user_id,
+                result.previous_memories,
+                result.new_memories,
+            )
+            await interaction.followup.send(
+                embed=_memories_updated_embed(result),
+                ephemeral=True,
+            )
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+
 class UnlinkConfirmationView(OwnerView):
     def __init__(self, bot: LygusBot, owner_id: int, account: Account) -> None:
         super().__init__(owner_id, timeout=120)
@@ -1523,7 +1585,7 @@ class AccountDashboardView(OwnerView):
             elif child.custom_id == "lygus-set-default":
                 child.disabled = not has_accounts or is_default
                 child.label = "Default ✓" if is_default else "Set Default"
-            elif child.custom_id in {"lygus-rename", "lygus-password"}:
+            elif child.custom_id in {"lygus-rename", "lygus-password", "lygus-memories"}:
                 child.disabled = not (has_accounts and is_primary)
             elif child.custom_id == "lygus-revoke-others":
                 child.disabled = not (has_accounts and is_primary and other_links)
@@ -1563,6 +1625,11 @@ class AccountDashboardView(OwnerView):
         embed.add_field(
             name="Linked Discord",
             value=f"{linked_discords}/{MAX_DISCORD_LINKS_PER_ACCOUNT}",
+            inline=True,
+        )
+        embed.add_field(
+            name="Memories",
+            value=f"`{profile.ticket:,}`" if profile.ticket is not None else "—",
             inline=True,
         )
         if len(self.accounts) > 1:
@@ -1708,6 +1775,18 @@ class AccountDashboardView(OwnerView):
     async def password(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.send_modal(
             ResetPasswordModal(self.bot, self.selected_account().user_id)
+        )
+
+    @discord.ui.button(
+        label="Memories",
+        emoji="💎",
+        style=discord.ButtonStyle.secondary,
+        custom_id="lygus-memories",
+        row=2,
+    )
+    async def memories(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.send_modal(
+            SetMemoriesModal(self.bot, self.selected_account().user_id)
         )
 
     @discord.ui.button(
@@ -1965,6 +2044,42 @@ def build_bot(settings: BotSettings) -> LygusBot:
                 color=SUCCESS_COLOR,
             )
             await interaction.followup.send(embed=embed, ephemeral=True)
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @bot.tree.command(
+        name="memories",
+        description="Set your Akaine account memories (0-9999, once every 30 minutes)",
+    )
+    @app_commands.describe(
+        amount="Memories amount (0 to 9999)",
+        account="Optional linked username, user code, or user ID (defaults to your default account)",
+    )
+    @app_commands.autocomplete(account=linked_account_autocomplete)
+    async def memories_command(
+        interaction: discord.Interaction,
+        amount: app_commands.Range[int, MIN_MEMORIES, MAX_MEMORIES],
+        account: Optional[str] = None,
+    ) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            result = await asyncio.to_thread(
+                bot.repository.set_memories_by_account,
+                interaction.user.id,
+                int(amount),
+                account,
+            )
+            LOGGER.info(
+                "Memories updated via slash: discord_id=%s user_id=%s %d->%d",
+                interaction.user.id,
+                result.account.user_id,
+                result.previous_memories,
+                result.new_memories,
+            )
+            await interaction.followup.send(
+                embed=_memories_updated_embed(result),
+                ephemeral=True,
+            )
         except Exception as error:
             await handle_interaction_error(interaction, error)
 

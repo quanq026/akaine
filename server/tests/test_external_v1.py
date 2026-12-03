@@ -3,6 +3,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from flask import Flask
@@ -31,7 +32,7 @@ class ExternalApiV1Tests(unittest.TestCase):
         (assets / "jackets" / "test.png").write_bytes(b"\x89PNG\r\n\x1a\n")
         (assets / "char" / "0.png").write_bytes(b"\x89PNG\r\n\x1a\n")
 
-        with sqlite3.connect(game_db) as conn:
+        with closing(sqlite3.connect(game_db)) as conn:
             conn.executescript(
                 """
                 CREATE TABLE user (
@@ -116,7 +117,7 @@ class ExternalApiV1Tests(unittest.TestCase):
             )
             conn.commit()
 
-        with sqlite3.connect(log_db) as conn:
+        with closing(sqlite3.connect(log_db)) as conn:
             conn.executescript(
                 """
                 CREATE TABLE user_score (

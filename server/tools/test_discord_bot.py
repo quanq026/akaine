@@ -6,6 +6,7 @@ import sqlite3
 import sys
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 from unittest.mock import patch
 
@@ -323,7 +324,7 @@ class MultiDiscordLinkTests(unittest.TestCase):
         root = Path(directory)
         game_db = root / "game.db"
         map_db = root / "mapping.db"
-        with sqlite3.connect(game_db) as conn:
+        with closing(sqlite3.connect(game_db)) as conn:
             conn.execute(
                 """
                 CREATE TABLE user (
@@ -351,7 +352,7 @@ class MultiDiscordLinkTests(unittest.TestCase):
     def test_migrate_legacy_unique_user_id_and_multilink_security(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             game_db, map_db = self._setup_dbs(directory)
-            with sqlite3.connect(map_db) as conn:
+            with closing(sqlite3.connect(map_db)) as conn:
                 conn.execute(
                     """
                     CREATE TABLE user_mapping (
@@ -374,7 +375,7 @@ class MultiDiscordLinkTests(unittest.TestCase):
             repo.migrate_mapping_schema()
             repo.migrate_mapping_schema()  # idempotent
 
-            with sqlite3.connect(map_db) as conn:
+            with closing(sqlite3.connect(map_db)) as conn:
                 self.assertFalse(repo._has_single_user_id_unique(conn))
                 idxs = {r[1] for r in conn.execute("PRAGMA index_list(user_mapping)").fetchall()}
                 self.assertIn("idx_user_mapping_user_id", idxs)
@@ -431,7 +432,7 @@ class GameFeaturesTests(unittest.TestCase):
         game_db = root / "game.db"
         map_db = root / "map.db"
         pw = discord_bot_core.hash_password("secretpass1")
-        with sqlite3.connect(game_db) as conn:
+        with closing(sqlite3.connect(game_db)) as conn:
             conn.executescript(
                 f"""
                 CREATE TABLE user (
@@ -600,7 +601,7 @@ class DefaultAccountTests(unittest.IsolatedAsyncioTestCase):
             game_db = root / "game.db"
             map_db = root / "mapping.db"
             pw = discord_bot_core.hash_password("FixturePass99!")
-            with sqlite3.connect(game_db) as conn:
+            with closing(sqlite3.connect(game_db)) as conn:
                 conn.executescript(
                     f"""
                     CREATE TABLE user (
@@ -620,7 +621,7 @@ class DefaultAccountTests(unittest.IsolatedAsyncioTestCase):
                 )
                 conn.commit()
             # Pre-is_default legacy schema backfill check
-            with sqlite3.connect(map_db) as conn:
+            with closing(sqlite3.connect(map_db)) as conn:
                 conn.executescript(
                     """
                     CREATE TABLE user_mapping (
@@ -687,7 +688,7 @@ class CommunityApiKeyTests(unittest.TestCase):
             root = Path(directory)
             game_db = root / "game.db"
             map_db = root / "mapping.db"
-            with sqlite3.connect(game_db) as conn:
+            with closing(sqlite3.connect(game_db)) as conn:
                 conn.executescript(
                     "CREATE TABLE user (user_id INTEGER PRIMARY KEY, name TEXT UNIQUE, user_code TEXT UNIQUE);"
                     "INSERT INTO user VALUES (1, 'DevUser', '123456789');"
@@ -724,6 +725,224 @@ class CommunityApiKeyTests(unittest.TestCase):
             self.assertNotEqual(token1, token2)
             self.assertTrue(repo.revoke_community_api_key(777))
             self.assertIsNone(repo.get_community_api_key_info(777))
+
+
+class MemoriesUpdateTests(unittest.TestCase):
+    def _setup_repo(self, directory: str, *, include_ticket: bool = True):
+        root = Path(directory)
+        game_db = root / "game.db"
+        map_db = root / "mapping.db"
+        ticket_col = ", ticket INTEGER DEFAULT 67" if include_ticket else ""
+        with closing(sqlite3.connect(game_db)) as conn:
+            conn.executescript(
+                f"""
+                CREATE TABLE user (
+                    user_id INTEGER PRIMARY KEY,
+                    name TEXT UNIQUE,
+                    password TEXT,
+                    join_date TEXT,
+                    user_code TEXT UNIQUE,
+                    rating_ptt INTEGER DEFAULT 1200,
+                    character_id INTEGER DEFAULT 0,
+                    is_profile_public INTEGER DEFAULT 1
+                    {ticket_col}
+                );
+                INSERT INTO user (user_id, name, password, join_date, user_code)
+                VALUES
+                    (1, 'Alice', 'hash1', '2026-01-01', '101010101'),
+                    (2, 'Bob', 'hash2', '2026-01-02', '202020202'),
+                    (3, 'Charlie', 'hash3', '2026-01-03', '303030303');
+                """
+            )
+            if include_ticket:
+                conn.execute("UPDATE user SET ticket = 120 WHERE user_id = 2")
+                conn.execute("UPDATE user SET ticket = 250 WHERE user_id = 3")
+            conn.commit()
+        repo = discord_bot_core.BotRepository(game_db, map_db)
+        repo.migrate_mapping_schema()
+        return repo, game_db, map_db
+
+    def test_validate_memories_bounds_and_invalid_inputs(self) -> None:
+        self.assertEqual(discord_bot_core.validate_memories(0), 0)
+        self.assertEqual(discord_bot_core.validate_memories(67), 67)
+        self.assertEqual(discord_bot_core.validate_memories(9999), 9999)
+        self.assertEqual(discord_bot_core.validate_memories(" 42 "), 42)
+        self.assertEqual(discord_bot_core.validate_memories("0"), 0)
+
+        for bad in (-1, 10000, True, False, "", "   ", "abc", "12.5", "+5", "-10"):
+            with self.subTest(bad=bad):
+                with self.assertRaises(discord_bot_core.ValidationError):
+                    discord_bot_core.validate_memories(bad)
+
+    def test_set_memories_cooldown_and_bypass_resistance(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, game_db, map_db = self._setup_repo(directory)
+            repo.register_mapping("1001", 1, "Alice", "101010101")
+            repo.register_mapping("1001", 2, "Bob", "202020202")
+            with closing(sqlite3.connect(map_db)) as conn:
+                conn.execute(
+                    "INSERT INTO user_mapping (discord_id, user_id, username, user_code, is_primary, is_default) "
+                    "VALUES ('1002', 1, 'Alice', '101010101', 0, 1)"
+                )
+                conn.commit()
+
+            res1 = repo.set_memories("1001", 1, 9999, now_ts=1000)
+            self.assertEqual(res1.previous_memories, 67)
+            self.assertEqual(res1.new_memories, 9999)
+            self.assertEqual(res1.next_allowed_at, 2800)
+            self.assertEqual(repo.get_profile(1).ticket, 9999)
+            with closing(sqlite3.connect(game_db)) as conn:
+                self.assertEqual(
+                    conn.execute("SELECT ticket FROM user WHERE user_id = 1").fetchone()[0],
+                    9999,
+                )
+
+            for t_blocked in (1001, 2799):
+                with self.assertRaises(discord_bot_core.PermissionDenied):
+                    repo.set_memories("1001", 1, 0, now_ts=t_blocked)
+            with closing(sqlite3.connect(game_db)) as conn:
+                self.assertEqual(
+                    conn.execute("SELECT ticket FROM user WHERE user_id = 1").fetchone()[0],
+                    9999,
+                )
+
+            res2 = repo.set_memories("1001", 1, "0", now_ts=2800)
+            self.assertEqual(res2.previous_memories, 9999)
+            self.assertEqual(res2.new_memories, 0)
+            self.assertEqual(res2.next_allowed_at, 4600)
+            self.assertEqual(repo.get_profile(1).ticket, 0)
+
+            with self.assertRaises(discord_bot_core.PermissionDenied):
+                repo.set_memories("1001", 2, 500, now_ts=2900)
+
+            repo.unlink_account("1001", 1)
+            self.assertTrue(repo.list_accounts("1002")[0].is_primary)
+            with self.assertRaises(discord_bot_core.PermissionDenied):
+                repo.set_memories("1002", 1, 500, now_ts=2900)
+
+            res3 = repo.set_memories("1002", 1, 500, now_ts=4600)
+            self.assertEqual(res3.previous_memories, 0)
+            self.assertEqual(res3.new_memories, 500)
+
+    def test_non_consuming_failures_and_by_account_resolution(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, _, map_db = self._setup_repo(directory)
+            with self.assertRaises(discord_bot_core.AccountNotFound):
+                repo.set_memories_by_account("9001", 100, now_ts=5000)
+
+            repo.register_mapping("2001", 1, "Alice", "101010101")
+            repo.register_mapping("2001", 3, "Charlie", "303030303")
+            with closing(sqlite3.connect(map_db)) as conn:
+                conn.execute(
+                    "INSERT INTO user_mapping (discord_id, user_id, username, user_code, is_primary, is_default) "
+                    "VALUES ('2002', 1, 'Alice', '101010101', 0, 1)"
+                )
+                conn.commit()
+
+            with self.assertRaises(discord_bot_core.ValidationError):
+                repo.set_memories("2001", 1, 10000, now_ts=5000)
+            with self.assertRaises(discord_bot_core.PermissionDenied):
+                repo.set_memories("2001", 2, 500, now_ts=5000)
+            with self.assertRaises(discord_bot_core.PermissionDenied):
+                repo.set_memories("2002", 1, 500, now_ts=5000)
+            with self.assertRaises(discord_bot_core.ValidationError):
+                repo.set_memories("2001", 1, 67, now_ts=5000)
+
+            res_default = repo.set_memories_by_account("2001", 333, None, now_ts=5000)
+            self.assertEqual(res_default.account.user_id, 1)
+            self.assertEqual(res_default.new_memories, 333)
+
+            res_code = repo.set_memories_by_account("2001", 777, "303030303", now_ts=6800)
+            self.assertEqual(res_code.account.user_id, 3)
+            self.assertEqual(res_code.previous_memories, 250)
+            self.assertEqual(res_code.new_memories, 777)
+
+            with self.assertRaises(discord_bot_core.AccountNotFound):
+                repo.set_memories_by_account("2001", 100, "UnknownUser", now_ts=9000)
+
+    def test_get_profile_handles_legacy_schema_without_ticket(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, _, _ = self._setup_repo(directory, include_ticket=False)
+            profile = repo.get_profile(1)
+            self.assertIsNone(profile.ticket)
+
+
+class MemoriesDashboardViewTests(unittest.IsolatedAsyncioTestCase):
+    async def test_account_dashboard_memories_button_and_render(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            game_db = root / "game.db"
+            map_db = root / "mapping.db"
+            with closing(sqlite3.connect(game_db)) as conn:
+                conn.executescript(
+                    """
+                    CREATE TABLE user (
+                        user_id INTEGER PRIMARY KEY,
+                        name TEXT UNIQUE,
+                        password TEXT,
+                        join_date TEXT,
+                        user_code TEXT UNIQUE,
+                        rating_ptt INTEGER DEFAULT 1200,
+                        character_id INTEGER DEFAULT 0,
+                        is_profile_public INTEGER DEFAULT 1,
+                        ticket INTEGER DEFAULT 67
+                    );
+                    INSERT INTO user VALUES
+                        (1, 'Alice', 'h1', '2026-01-01', '101010101', 1200, 0, 1, 67),
+                        (2, 'Bob', 'h2', '2026-01-02', '202020202', 1100, 0, 1, 420);
+                    """
+                )
+                conn.commit()
+            repo = discord_bot_core.BotRepository(game_db, map_db)
+            repo.migrate_mapping_schema()
+            repo.register_mapping("555", 1, "Alice", "101010101")
+            with closing(sqlite3.connect(map_db)) as conn:
+                conn.execute(
+                    "INSERT INTO user_mapping (discord_id, user_id, username, user_code, is_primary, is_default) "
+                    "VALUES ('555', 2, 'Bob', '202020202', 0, 0)"
+                )
+                conn.commit()
+
+            bot = type("Bot", (), {"repository": repo})()
+            accounts = repo.list_accounts("555")
+
+            primary_view = discord_bot.AccountDashboardView(
+                bot, 555, accounts, selected_user_id=1, linked_counts={1: 1, 2: 2}
+            )
+            row2_buttons = [
+                c for c in primary_view.children if getattr(c, "row", None) == 2
+            ]
+            self.assertLessEqual(len(row2_buttons), 5)
+            primary_mem_btn = next(
+                c for c in row2_buttons if getattr(c, "custom_id", None) == "lygus-memories"
+            )
+            self.assertFalse(primary_mem_btn.disabled)
+
+            embed, _ = await primary_view.render()
+            mem_field = next(f for f in embed.fields if f.name == "Memories")
+            self.assertEqual(mem_field.value, "`67`")
+
+            secondary_view = discord_bot.AccountDashboardView(
+                bot, 555, accounts, selected_user_id=2, linked_counts={1: 1, 2: 2}
+            )
+            sec_mem_btn = next(
+                c for c in secondary_view.children if getattr(c, "custom_id", None) == "lygus-memories"
+            )
+            self.assertTrue(sec_mem_btn.disabled)
+
+            settings = discord_bot.BotSettings(
+                game_db,
+                map_db,
+                root / "b30.py",
+                root,
+                root / "bot.log",
+            )
+            built_bot = discord_bot.build_bot(settings)
+            try:
+                cmd = built_bot.tree.get_command("memories")
+                self.assertIsNotNone(cmd)
+            finally:
+                await built_bot.close()
 
 
 if __name__ == "__main__":

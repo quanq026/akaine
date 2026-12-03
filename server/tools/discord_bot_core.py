@@ -29,6 +29,10 @@ if (_SERVER_ROOT / "core" / "account_provisioning.py").is_file():
         validate_password,
         validate_username,
     )
+    from core.password_hash import (
+        hash_password as _shared_hash_password,
+        verify_password as _shared_verify_password,
+    )
 
     _HAS_SHARED_PROVISIONING = True
 else:
@@ -37,10 +41,15 @@ else:
     MIN_PASSWORD_LENGTH = 8
     MAX_PASSWORD_LENGTH = 32
     provision_account = None  # type: ignore[assignment]
+    _shared_hash_password = None
+    _shared_verify_password = None
 
 MAX_DISCORD_LINKS_PER_ACCOUNT = 3
 LINK_MAX_FAILURES = 5
 LINK_LOCKOUT_SECONDS = 900
+MIN_MEMORIES = 0
+MAX_MEMORIES = 9999
+MEMORIES_COOLDOWN_SECONDS = 30 * 60
 CHART_CACHE_TTL_SECONDS = 300
 
 DIFFICULTY_NAMES = {
@@ -150,6 +159,15 @@ class Profile:
     last_song_title: Optional[str] = None
     last_difficulty: Optional[int] = None
     last_score: Optional[int] = None
+    ticket: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class MemoriesUpdateResult:
+    account: Account
+    previous_memories: int
+    new_memories: int
+    next_allowed_at: int
 
 
 @dataclass(frozen=True)
@@ -383,16 +401,85 @@ if not _HAS_SHARED_PROVISIONING:
         return password
 
 
+def validate_memories(value: int | str) -> int:
+    if isinstance(value, bool):
+        raise ValidationError(
+            f"Memories must be a whole number from {MIN_MEMORIES} to {MAX_MEMORIES}."
+        )
+    if isinstance(value, int):
+        amount = value
+    elif isinstance(value, str):
+        raw = value.strip()
+        if not re.fullmatch(r"[0-9]+", raw):
+            raise ValidationError(
+                f"Memories must be a whole number from {MIN_MEMORIES} to {MAX_MEMORIES}."
+            )
+        amount = int(raw)
+    else:
+        raise ValidationError(
+            f"Memories must be a whole number from {MIN_MEMORIES} to {MAX_MEMORIES}."
+        )
+    if not MIN_MEMORIES <= amount <= MAX_MEMORIES:
+        raise ValidationError(
+            f"Memories must be between {MIN_MEMORIES} and {MAX_MEMORIES}."
+        )
+    return amount
+
+
+_LEGACY_SHA256_RE = re.compile(r"^[0-9a-f]{64}$")
+
+
 def hash_password(password: str) -> str:
-    return hashlib.sha256(validate_password(password).encode("utf-8")).hexdigest()
+    validated = validate_password(password)
+    if _shared_hash_password is not None:
+        return _shared_hash_password(validated)
+    salt = secrets.token_bytes(16)
+    dk = hashlib.scrypt(validated.encode("utf-8"), salt=salt, n=16384, r=8, p=1, dklen=32)
+    return f"scrypt$16384$8$1${salt.hex()}${dk.hex()}"
+
+
+def verify_password_with_upgrade(password: str, expected_hash: str) -> tuple[bool, bool]:
+    try:
+        validated = validate_password(password)
+    except ValidationError:
+        return False, False
+    stored = expected_hash or ""
+    if _shared_verify_password is not None:
+        return _shared_verify_password(validated, stored)
+    if stored.startswith("scrypt$"):
+        parts = stored.split("$")
+        if len(parts) != 6:
+            return False, False
+        _, n_s, r_s, p_s, salt_hex, dk_hex = parts
+        try:
+            n, r, p = int(n_s), int(r_s), int(p_s)
+            if not (1024 <= n <= 1048576 and 1 <= r <= 32 and 1 <= p <= 16):
+                return False, False
+            salt, expected_dk = bytes.fromhex(salt_hex), bytes.fromhex(dk_hex)
+            if not salt or not expected_dk:
+                return False, False
+            derived = hashlib.scrypt(
+                validated.encode("utf-8"),
+                salt=salt,
+                n=n,
+                r=r,
+                p=p,
+                dklen=len(expected_dk),
+                maxmem=128 * n * r + 1024 * 1024,
+            )
+        except (ValueError, OverflowError):
+            return False, False
+        return hmac.compare_digest(derived.hex(), expected_dk.hex()), False
+    if _LEGACY_SHA256_RE.fullmatch(stored):
+        candidate = hashlib.sha256(validated.encode("utf-8")).hexdigest()
+        matched = hmac.compare_digest(candidate, stored)
+        return matched, matched
+    return False, False
 
 
 def verify_password(password: str, expected_hash: str) -> bool:
-    try:
-        candidate = hash_password(password)
-    except ValidationError:
-        return False
-    return hmac.compare_digest(candidate, expected_hash or "")
+    valid, _ = verify_password_with_upgrade(password, expected_hash)
+    return valid
 
 
 def format_ptt(rating_ptt: Optional[int]) -> str:
@@ -527,6 +614,7 @@ class BotRepository:
         try:
             self._create_external_api_key_table(connection)
             self._create_link_failures_table(connection)
+            self._create_memories_cooldown_table(connection)
             connection.commit()
             table_exists = connection.execute(
                 "SELECT 1 FROM sqlite_master WHERE type='table' AND name='user_mapping'"
@@ -758,6 +846,32 @@ class BotRepository:
             "CREATE INDEX IF NOT EXISTS idx_link_failures_scope "
             "ON link_failures(scope_key, failed_at)"
         )
+
+    @staticmethod
+    def _create_memories_cooldown_table(
+        connection: sqlite3.Connection,
+        db_prefix: str = "",
+    ) -> None:
+        connection.execute(
+            f"""
+            CREATE TABLE IF NOT EXISTS {db_prefix}memories_cooldown (
+                scope_key TEXT PRIMARY KEY,
+                updated_at INTEGER NOT NULL
+            )
+            """
+        )
+
+    @staticmethod
+    def _memories_cooldown_scopes(discord_id: str | int, user_id: int) -> tuple[str, str]:
+        return (f"discord:{discord_id}", f"user:{int(user_id)}")
+
+    @staticmethod
+    def _format_cooldown_wait(seconds: int) -> str:
+        remaining = max(1, int(seconds))
+        mins, secs = divmod(remaining, 60)
+        if mins > 0:
+            return f"{mins}m {secs}s" if secs else f"{mins}m"
+        return f"{secs}s"
 
     def count_linked_discords(self, user_id: int) -> int:
         connection = self._connect(self.mapping_db_path)
@@ -1319,7 +1433,8 @@ class BotRepository:
         finally:
             game.close()
 
-        if row is None or not verify_password(password, row["password"]):
+        valid, _ = verify_password_with_upgrade(password, row["password"]) if row is not None else (False, False)
+        if not valid:
             self._record_link_failure(discord_id, validated_username, ts)
             raise AuthenticationFailed("Username or password is incorrect.")
 
@@ -1489,6 +1604,124 @@ class BotRepository:
             raise
         finally:
             mapping.close()
+
+    def set_memories(
+        self,
+        discord_id: str | int,
+        user_id: int,
+        amount: int | str,
+        *,
+        now_ts: Optional[int] = None,
+    ) -> MemoriesUpdateResult:
+        new_memories = validate_memories(amount)
+        ts = int(time.time()) if now_ts is None else int(now_ts)
+        scopes = self._memories_cooldown_scopes(discord_id, user_id)
+
+        connection = self._connect(self.game_db_path)
+        try:
+            connection.execute("ATTACH DATABASE ? AS botdb", (str(self.mapping_db_path),))
+            self._create_memories_cooldown_table(connection, "botdb.")
+            connection.execute("BEGIN IMMEDIATE")
+            owner = connection.execute(
+                """
+                SELECT discord_id, user_id, username, user_code, created_at, is_primary, is_default
+                FROM botdb.user_mapping
+                WHERE discord_id = ? AND user_id = ?
+                """,
+                (str(discord_id), int(user_id)),
+            ).fetchone()
+            if owner is None:
+                raise PermissionDenied("This Discord user does not own that account.")
+            if not bool(owner["is_primary"]):
+                raise PermissionDenied(
+                    "Only the primary linked Discord account can perform this action."
+                )
+
+            user_row = connection.execute(
+                "SELECT ticket FROM user WHERE user_id = ?",
+                (int(user_id),),
+            ).fetchone()
+            if user_row is None:
+                raise AccountNotFound("Account no longer exists.")
+
+            previous_memories = int(user_row["ticket"]) if user_row["ticket"] is not None else 0
+            if previous_memories == new_memories:
+                raise ValidationError(f"Memories is already `{new_memories}`.")
+
+            cooldown_row = connection.execute(
+                """
+                SELECT MAX(updated_at) AS last_updated
+                FROM botdb.memories_cooldown
+                WHERE scope_key IN (?, ?)
+                """,
+                scopes,
+            ).fetchone()
+            last_updated = cooldown_row["last_updated"] if cooldown_row is not None else None
+            if last_updated is not None and ts < int(last_updated) + MEMORIES_COOLDOWN_SECONDS:
+                next_allowed = int(last_updated) + MEMORIES_COOLDOWN_SECONDS
+                wait_text = self._format_cooldown_wait(next_allowed - ts)
+                raise PermissionDenied(
+                    f"You can only change memories once every 30 minutes. "
+                    f"Try again in {wait_text} (<t:{next_allowed}:R>)."
+                )
+
+            changed = connection.execute(
+                "UPDATE user SET ticket = ? WHERE user_id = ?",
+                (new_memories, int(user_id)),
+            ).rowcount
+            if changed != 1:
+                raise AccountNotFound("Account no longer exists.")
+
+            for scope in scopes:
+                connection.execute(
+                    "INSERT OR REPLACE INTO botdb.memories_cooldown (scope_key, updated_at) VALUES (?, ?)",
+                    (scope, ts),
+                )
+            connection.commit()
+            return MemoriesUpdateResult(
+                account=self._account_from_row(owner),
+                previous_memories=previous_memories,
+                new_memories=new_memories,
+                next_allowed_at=ts + MEMORIES_COOLDOWN_SECONDS,
+            )
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def set_memories_by_account(
+        self,
+        discord_id: str | int,
+        amount: int | str,
+        account_query: Optional[str] = None,
+        *,
+        now_ts: Optional[int] = None,
+    ) -> MemoriesUpdateResult:
+        validate_memories(amount)
+        accounts = self.list_accounts(discord_id)
+        if not accounts:
+            raise AccountNotFound("Use `/create` or `/link` first.")
+
+        if account_query is None or not account_query.strip():
+            target = next((acc for acc in accounts if acc.is_default), accounts[0])
+        else:
+            query = account_query.strip()
+            q_lower = query.lower()
+            target = next(
+                (
+                    acc
+                    for acc in accounts
+                    if str(acc.user_id) == query
+                    or acc.user_code == query
+                    or acc.username.lower() == q_lower
+                ),
+                None,
+            )
+            if target is None:
+                raise AccountNotFound("That account is not linked to your Discord user.")
+
+        return self.set_memories(discord_id, target.user_id, amount, now_ts=now_ts)
 
     def _load_charts_unlocked(self, force: bool = False) -> dict[str, ChartInfo]:
         now = time.monotonic()
@@ -1669,6 +1902,7 @@ class BotRepository:
             last_sid_col = "u.song_id" if "song_id" in user_cols else "NULL"
             last_diff_col = "u.difficulty" if "difficulty" in user_cols else "NULL"
             last_score_col = "u.score" if "score" in user_cols else "NULL"
+            ticket_col = "u.ticket" if "ticket" in user_cols else "NULL"
             row = connection.execute(
                 f"""
                 SELECT
@@ -1680,6 +1914,7 @@ class BotRepository:
                     {last_sid_col} AS last_song_id,
                     {last_diff_col} AS last_difficulty,
                     {last_score_col} AS last_score,
+                    {ticket_col} AS ticket,
                     {char_level_col},
                     {best_cnt_col},
                     {recent_cnt_col}
@@ -1766,6 +2001,7 @@ class BotRepository:
             last_song_title=last_title,
             last_difficulty=int(row["last_difficulty"]) if row["last_difficulty"] is not None else None,
             last_score=int(row["last_score"]) if row["last_score"] is not None else None,
+            ticket=int(row["ticket"]) if row["ticket"] is not None else None,
         )
 
     def _enrich_score_card(
