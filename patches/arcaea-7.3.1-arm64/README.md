@@ -28,3 +28,12 @@ headers and a public packaging step. See the [client input guide](../../docs/gui
 
 - `android/AkainePerf73.smali`: Syncs Android API 30+ `Surface.setFrameRate(120.0f | 60.0f, FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)` in `onSurfaceCreated` and `setAnimationInterval`, and exposes JNI hooks for `libakaine_perf73.so`.
 - `native/akaine_perf73.cpp`: Preserves `r5` `libcocos2dcpp.so` bit-for-bit; adds orthographic viewport AABB cell culling on `PackSelectionCell` (`64px`), `SongGroupCell` (`48px`/`120px`), and `SongSelectionCell` (`96px`), FNV-1a static bypass for `SongListLayer::visit` (`0x1b77930` -> `Layout::visit` `0xaba3cc`), full-buffer `GL_ARRAY_BUFFER` driver orphaning (`glBufferSubData` -> `glBufferData(..., GL_STREAM_DRAW)`), and `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)` 60Hz native frame pacer (`paceCap60`).
+
+## r7 & r8 bugfix notes
+
+- `native/akaine_perf73.cpp` (`mode=production-r8`):
+  - **Song Select stale/overlapping cells:** Removed `SongListLayer::visit` layout-skip cache and `SongGroupCell::visit` container culling while retaining `PackSelectionCell` (`160px`) / `SongSelectionCell` (`180px`) viewport culling, VBO orphaning, and 60Hz/120Hz frame pacing.
+  - **Unplayable / stub difficulty guard:** Fail-closed vtable hooks on difficulty button closure (`0x1ba9358 + 0x30 -> 0x803320`) and `SongSelectScene` delegate thunk (`0x1b74518 + 0x30 -> 0x16a1780`) reject `rating <= 0`, missing, stub (`<48B`), or truncated/corrupt AKFC charts and redirect cleanly to a playable difficulty.
+  - **Hard / Nullified 0-HP `TRACK COMPLETE` fix:** Fail-closed vtable hook on `Result::init` (`0x1bb0cc0 + 0x10 = 0x1bb0cd0 -> 0x96a630`) for Hard-family gauges (`mode == 2` and `6..13`, including Lacrymira (Nullified) `mode == 11`): forces `hp = -1.0f` and `Result + 0xb7 = 1` (`TRACK LOST`) when the song-end miss race leaves `hp <= 0.0f`, and clamps survived fractional `0.0f < hp < 1.0f` to `1.0f` so integer floor health never displays `0 + TRACK COMPLETE`.
+- `native/wave_bridge73.cpp`:
+  - Resolves custom `dl_<song>/<file>.wav` paths dynamically and falls back to a valid 172-byte silent PCM WAV (`_akaine_silent.wav`) on FMOD `createSound` failure so missing arc-FX `.wav` files never trigger `libfmodProvider` `SIGABRT`.
