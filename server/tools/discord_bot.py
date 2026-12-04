@@ -1030,10 +1030,12 @@ class RecentScoreView(GuardedView):
         await interaction.response.defer(thinking=True)
         try:
             profile = await asyncio.to_thread(self.bot.repository.get_profile, self.target_user_id)
-            output = await asyncio.to_thread(
-                run_b30, self.bot.settings, profile.user_code, profile.username
+            jpg_bytes = await asyncio.to_thread(
+                render_b30n, self.bot.settings.game_db_path, self.target_user_id
             )
-            await interaction.followup.send(file=discord.File(output))
+            await interaction.followup.send(
+                file=discord.File(io.BytesIO(jpg_bytes), filename=f"b30n_{profile.username}.jpg")
+            )
         except Exception as error:
             await handle_interaction_error(interaction, error)
 

@@ -2508,21 +2508,33 @@ class BotRepository:
                     (int(user_id), bounded_limit),
                 ).fetchall()
 
-            if not rows and user_row["song_id"]:
-                rows = [
-                    {
-                        "song_id": user_row["song_id"],
-                        "difficulty": user_row["difficulty"] if user_row["difficulty"] is not None else 2,
-                        "score": user_row["score"] or 0,
-                        "clear_type": user_row["clear_type"] or 0,
-                        "rating": user_row["rating"] or 0.0,
-                        "time_played": user_row["time_played"] or 0,
-                        "perfect_count": user_row["perfect_count"] or 0,
-                        "shiny_perfect_count": user_row["shiny_perfect_count"] or 0,
-                        "near_count": user_row["near_count"] or 0,
-                        "miss_count": user_row["miss_count"] or 0,
-                    }
-                ]
+            if user_row["song_id"]:
+                latest_row = {
+                    "song_id": user_row["song_id"],
+                    "difficulty": user_row["difficulty"] if user_row["difficulty"] is not None else 2,
+                    "score": user_row["score"] or 0,
+                    "clear_type": user_row["clear_type"] or 0,
+                    "rating": user_row["rating"] or 0.0,
+                    "time_played": user_row["time_played"] or 0,
+                    "perfect_count": user_row["perfect_count"] or 0,
+                    "shiny_perfect_count": user_row["shiny_perfect_count"] or 0,
+                    "near_count": user_row["near_count"] or 0,
+                    "miss_count": user_row["miss_count"] or 0,
+                }
+                if not rows:
+                    rows = [latest_row]
+                else:
+                    latest_ts = normalize_timestamp_seconds(latest_row["time_played"])
+                    top = rows[0]
+                    top_ts = normalize_timestamp_seconds(top["time_played"])
+                    same_as_top = (
+                        str(top["song_id"]) == str(latest_row["song_id"])
+                        and int(top["difficulty"] if top["difficulty"] is not None else 2) == int(latest_row["difficulty"])
+                        and int(top["score"] or 0) == int(latest_row["score"] or 0)
+                        and abs(top_ts - latest_ts) <= 2
+                    )
+                    if not same_as_top and latest_ts >= top_ts:
+                        rows = [latest_row, *rows][:bounded_limit]
 
             total = len(rows)
             cards: list[ScoreCardData] = []
