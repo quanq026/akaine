@@ -208,11 +208,20 @@ def validate_runtime_config():
                 or Config.INSECURE_LOCAL_OAUTH_COMPAT_ENABLED
                 or Config.ALLOW_SCORE_WITH_NO_SONG or not Config.DOWNLOAD_FORBID_WHEN_NO_ITEM):
             raise RuntimeError('The 7.3.1 profile requires the standalone server policy')
-        target = Config.FRESH_INSTALL_APP_BUNDLE_OVERRIDES.get('7.3.1', '')
-        if (not re.fullmatch(r'7\.3\.1\.[1-9][0-9]{0,8}', target)
-                or not re.fullmatch(r'[0-9a-f]{64}', Config.BUNDLE_MANIFEST_7_3_SHA256)
-                or not all(isinstance(pin, str) and re.fullmatch(r'[0-9a-f]{64}', pin) for pin in
-                           (Config.SONGLIST_7_3_SHA256, Config.SONG_METADATA_7_3_SHA256))
+        registry_path = getattr(Config, 'BUNDLE_REGISTRY_PATH', '')
+        if registry_path:
+            from core.bundle_matrix import validate_registry_file
+            try:
+                validate_registry_file(registry_path)
+            except Exception as exc:
+                raise RuntimeError(f'Invalid 7.3.1 bundle registry ({registry_path}): {exc}') from exc
+        else:
+            target = Config.FRESH_INSTALL_APP_BUNDLE_OVERRIDES.get('7.3.1', '')
+            if (not re.fullmatch(r'7\.3\.1\.[1-9][0-9]{0,8}', target)
+                    or not re.fullmatch(r'[0-9a-f]{64}', Config.BUNDLE_MANIFEST_7_3_SHA256)):
+                raise RuntimeError('The 7.3.1 profile requires reviewed bundle, song and native pack inputs')
+        if (not all(isinstance(pin, str) and re.fullmatch(r'[0-9a-f]{64}', pin) for pin in
+                    (Config.SONGLIST_7_3_SHA256, Config.SONG_METADATA_7_3_SHA256))
                 or Config.DYNAMIC_PACKS_ENABLED is not True
                 or Config.DYNAMIC_PACKS_7_3_NATIVE_ACCEPTED is not True
                 or not https_prefix(Config.DOWNLOAD_LINK_PREFIX_7_3_1)):

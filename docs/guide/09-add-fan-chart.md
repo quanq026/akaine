@@ -6,7 +6,7 @@ English | [Tiếng Việt](vi/09-add-fan-chart.md)
 
 Adding a playable native fan chart in Akaine 7.3.1 touches **two synchronized lanes**:
 
-1. **Catalogue & selector lane (Content Bundle):** `songs/songlist`, `songs/packlist`, pack banners, plus each song's selector assets under `songs/dl_<song_id>/` (`1080_base.jpg`, `1080_base_256.jpg`, `preview.ogg`) built into a new `7.3.1.<N>` bundle via `scripts/build_content_bundle.py`.
+1. **Catalogue & selector lane (Content Bundle):** `songs/songlist`, `songs/packlist`, pack banners, plus each song's selector assets under `songs/dl_<song_id>/` (`1080_base.jpg`, `1080_base_256.jpg`, `preview.ogg`) built into a new `7.3.1.<N>` bundle via `scripts/build_content_bundle.py` (standalone full root) or `server/tools/bundle_manager.py` (Bundle Matrix delta release).
 2. **Per-song download lane (Server / R2):** `base.ogg`, `0.aff`/`1.aff`/`2.aff`/`3.aff` (optionally AKFC-encrypted), optional custom `*.wav` arc-FX, and optional Video BGA (`video_1080.mp4`, `video_720.mp4`, or `video.mp4`), indexed in `server/database/song_metadata.json`, `server/database/arcaea_database.db` (`chart` table), and `private/asset-manifest.json` on R2 (when using the protected-assets Worker).
 
 ## 7.3.1 fan-chart features built into the client
@@ -82,7 +82,7 @@ VALUES
 
 1. Upload the playable download folder (`myfanchart/`) to your R2 bucket (`private/songs/myfanchart/` if protected, or `songs/myfanchart/` if public; or `/srv/akaine/repo/server/database/songs/myfanchart/` if serving from Lightsail).
 2. If you use the Cloudflare protected-assets Worker, add `"myfanchart": ["base.ogg", "2.aff"]` (plus any custom `.wav`/`.mp4`) to `private/asset-manifest.json` and upload it to R2 (the Worker picks up changes within 60 seconds).
-3. Copy the updated `songs/songlist`, `songs/packlist`, and `songs/dl_myfanchart/` selector assets (`1080_base.jpg`, `1080_base_256.jpg`, `preview.ogg`) into `$workRoot\bundle-overlay\`, build and upload the new `7.3.1.<N>` bundle to flat `bundle/` on R2 ([Chapter 7](07-build-release-content-bundle.md)), then validate and restart the server:
+3. Copy the updated `songs/songlist`, `songs/packlist`, and `songs/dl_myfanchart/` selector assets (`1080_base.jpg`, `1080_base_256.jpg`, `preview.ogg`) into `$workRoot\bundle-overlay\`, then build and publish the new `7.3.1.<N>` release via [Chapter 7](07-build-release-content-bundle.md) (either a standalone full root or a small Bundle Matrix delta). Sync server `songlist` / `packlist` / `song_metadata.json` and their `config.py` SHA-256 pins, then validate and restart the server:
 
 ```bash
 cd /srv/akaine/repo/server

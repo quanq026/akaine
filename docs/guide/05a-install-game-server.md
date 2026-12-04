@@ -135,7 +135,7 @@ Fill in:
 - your admin credentials and a fresh random `SECRET_KEY`
 - `USE_PROXY_FIX = True` (already enabled in the example so rate limits see real client IPs behind nginx)
 - your R2 bundle URL (`https://assets.example.com/bundle`) and song download URL prefix
-- your manifest's `versionNumber` in `FRESH_INSTALL_APP_BUNDLE_OVERRIDES['7.3.1']` and `DYNAMIC_CLIENT_7_3_CATALOG_EPOCH`
+- your manifest's `versionNumber` in `FRESH_INSTALL_APP_BUNDLE_OVERRIDES['7.3.1']` and `DYNAMIC_CLIENT_7_3_CATALOG_EPOCH` (or later switch to `BUNDLE_REGISTRY_PATH = './database/bundle/bundle_registry.json'` for zero-restart delta updates in [Chapter 7](07-build-release-content-bundle.md))
 - the exact SHA-256 of the four pinned content files:
 
 ```bash

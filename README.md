@@ -46,7 +46,7 @@ Everything here targets **Arcaea `7.3.1` (`1210500`, Android `arm64-v8a`)**. Oth
 | Scores & Potential | Score submission and checks, play history, 7.3.1 Best 50 Potential (`ptt_v7`), and chart leaderboards. |
 | Friends & Cloud Sync | Friend lists, score comparisons, cloud save upload/download, and shared content unlock rules. |
 | World & Course Mode | Maps, stamina, progression, partners, levels, awakening, supported partner skills, and Course Mode. |
-| Songs, packs & content | Dynamic catalogue, pack/song ownership, in-game content bundle updates, per-song downloads, anomaly target expansion, and AKFC-encrypted charts. |
+| Songs, packs & content | Dynamic catalogue, pack/song ownership, standalone full-root or Bundle Matrix delta updates (`bundle_registry.json` hot-reload), per-song downloads, anomaly target expansion, and AKFC-encrypted charts. |
 | Admin, API & Discord bot | Optional web admin (off by default), CLI user creation, Bearer-protected External API v1, and Lygus Discord bot for account linking, profiles, recent plays, `/whatif` B50 planning, and B30/B39 cards. |
 
 Setup: [game server](docs/guide/05a-install-game-server.md) ·
@@ -76,7 +76,7 @@ By the end of the guide, you will have:
 - an Ubuntu 24.04 server on Amazon Lightsail behind nginx + HTTPS + Cloudflare
 - a private Cloudflare R2 bucket for 7.3.1 content bundles and signed song downloads
 - a patched, 16 KB-aligned, operator-signed **Akaine 7.3.1** Android APK pointed at your domain
-- a repeatable 7.3.1 content bundle workflow (`scripts/build_content_bundle.py`)
+- a repeatable 7.3.1 content bundle workflow (`scripts/build_content_bundle.py` for full roots and `server/tools/bundle_manager.py` for delta releases + instant rollback)
 - an optional Lygus Discord bot for accounts, B30/B39 cards, and `/whatif` planning, plus scheduled backups
 
 ![Akaine platform overview](docs/images/akaine-platform-overview.svg)
@@ -86,7 +86,7 @@ By the end of the guide, you will have:
 - [akaine_build/](akaine_build/): One-command 7.3.1 Android APK builder (`prepare` and `build`), ELF/DEX/AXML/CSB tooling, 16 KB alignment, and v2/v3 signing.
 - [patches/arcaea-7.3.1-arm64/](patches/arcaea-7.3.1-arm64/): Self-contained 7.3.1 `arm64-v8a` lock table, 14 feature specs, ARM64 assembly gates, native C++ modules, Smali bindings, and Mod divider artwork.
 - [akaine_cli/](akaine_cli/): Host-side semantic ADB controller for optional `--with-cli --debuggable` QA builds.
-- [server/](server/): Hardened Arcaea 7.3.1 private server (`waitress` + SQLite + content policy + AKFC tools).
+- [server/](server/): Hardened Arcaea 7.3.1 private server (`waitress` + SQLite + content policy + Bundle Matrix router/CLI + AKFC tools).
 - [scripts/](scripts/): 7.3.1 content bundle builder, AKFC key/chart encryption tools, Android BoringSSL build script, workstation doctor, and CI guards.
 - [cloudflare/protected-assets/](cloudflare/protected-assets/): Cloudflare Worker for signed R2 asset delivery.
 - [server/tools/discord_bot.py](server/tools/discord_bot.py): Optional Lygus Discord bot for account linking, recent plays, `/whatif` B50 planning, and B30/B39 cards.

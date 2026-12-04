@@ -13,7 +13,8 @@ Every guard inside `akaine_build`, `build_content_bundle.py`, and `server/` came
   1. `pathToDetails` in the bundle manifest was signed with a different 64-byte HMAC key than the key embedded into the APK (`catalogue_auth`).
   2. `songs/songlist` or `songs/packlist` on the server drifted from the files inside the bundle (`tools.check_content` blocks this before restart).
   3. Someone overwrote an active R2 bundle file in place while Cloudflare was still serving a 1-year cached copy.
-- **Fix:** Pass the exact same `--catalogue-key` file to both `python -m akaine_build build` and `scripts/build_content_bundle.py`, publish every bundle change under a fresh `7.3.1.<N>` version and alias, and run `python -m tools.check_content` before restarting `arcaea-server.service`.
+  4. A hand-crafted delta manifest emitted a partial `pathToHash` instead of the full target file map, or used a 5-segment version (`7.3.1.2.1`) instead of 4 segments (`7.3.1.21`).
+- **Fix:** Pass the exact same `--catalogue-key` file to both `python -m akaine_build build` and `scripts/build_content_bundle.py` / `server/tools/bundle_manager.py`, validate delta releases with `bundle_manager.py verify` + `matrix-test` before uploading, never overwrite live R2 objects, and run `python -m tools.check_content` before restarting `arcaea-server.service`. If clients already installed a bad release, use `bundle_manager.py rollback --evacuate` ([Chapter 7](07-build-release-content-bundle.md)) instead of lowering `versionNumber`.
 
 ## 2. The 31-byte API base URL ceiling
 

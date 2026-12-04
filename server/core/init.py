@@ -447,6 +447,10 @@ class FileChecker:
         self.logger.info("Initialize content bundle data...")
         try:
             BundleParser()
+            registry_path = getattr(Config, 'BUNDLE_REGISTRY_PATH', '')
+            if Config.CLIENT_7_3_ENABLED is True and registry_path:
+                from core.bundle_matrix import BundleMatrixRegistry
+                BundleMatrixRegistry.load(registry_path)
         except Exception as e:
             self.logger.error(format_exc())
             self.logger.warning('Content bundle data initialization error!')
