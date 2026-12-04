@@ -20,6 +20,7 @@ package.__path__ = [str(CORE)]
 sys.modules['core'] = package
 import create_user_cli as provision
 import discord_bot_core as bot
+from core import account_provisioning as accounts
 from core import content_grants as grants
 
 
@@ -71,8 +72,8 @@ class PolicyParityTests(unittest.TestCase):
             db.commit()
         self.bot = bot.BotRepository(self.game, self.mapping)
         self.bot.migrate_mapping_schema()
-        for replacement in (patch.object(provision, 'configured_default_memories', return_value=67),
-                            patch.object(provision, 'bootstrap_mission_ids', return_value=('fixture-mission',))):
+        for replacement in (patch.object(accounts, 'configured_default_memories', return_value=67),
+                            patch.object(accounts, 'bootstrap_mission_ids', return_value=('fixture-mission',))):
             replacement.start(); self.addCleanup(replacement.stop)
 
     def api_create(self, user_id=8):
@@ -82,6 +83,7 @@ class PolicyParityTests(unittest.TestCase):
             def ensure_bootstrap_missions(self):
                 self.cur.execute('INSERT OR IGNORE INTO user_mission VALUES(?,?,4)', (self.user.user_id, 'fixture-mission'))
         namespace = {'time': __import__('time'), 'Config': config, 'grant_missing_content': grants.grant_missing_content,
+                     'grant_missing_full_characters': grants.grant_missing_full_characters,
                      'UserMissionList': Missions}
         actual = methods(CORE / 'user.py', 'UserRegister', ('register', '_insert_user_char'), namespace)
         # Real core.sql.Connect yields a caller-owned sqlite3.Cursor transaction.
@@ -163,7 +165,7 @@ class PolicyParityTests(unittest.TestCase):
     def test_requires_caller_transaction_and_shared_caller_failure_rolls_back(self):
         with closing(sqlite3.connect(self.game)) as db:
             with self.assertRaises(RuntimeError): grants.grant_missing_content(db.cursor(), 7)
-        with patch.object(provision, 'grant_missing_content', side_effect=RuntimeError('fixture failure')):
+        with patch.object(accounts, 'grant_missing_content', side_effect=RuntimeError('fixture failure')):
             with self.assertRaises(RuntimeError): provision.create_account(self.game, 'FailedFixture', 'synthetic9')
         with closing(sqlite3.connect(self.game)) as db:
             self.assertIsNone(db.execute("SELECT user_id FROM user WHERE name='FailedFixture'").fetchone())

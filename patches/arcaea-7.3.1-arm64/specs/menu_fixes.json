@@ -1,0 +1,348 @@
+{
+  "schema_version": 1,
+  "id": "menu_fixes",
+  "tier": "B",
+  "depends_on": [
+    "android_identity",
+    "packs"
+  ],
+  "symbols": [
+    {
+      "id": "menu_fixes.news_sort_site",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.news_end_site",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.native_news_sort",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.native_news_resume",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.news_manager_slot",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "menu_fixes.news_manager_global",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "menu_fixes.reset_site",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.reset_call_return",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.native_refresh_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.native_persistence_tail",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.child_sort_site",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.child_order_sort_fn",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.child_first_caller_return",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.child_second_caller_return",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.song_group_cell",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "SongGroupCell"
+      }
+    },
+    {
+      "id": "menu_fixes.child_comparator",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.z_order_getter",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.lagrange_ui_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "menu_fixes.lagrange_gameplay_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [
+    {
+      "id": "menu_fixes.gate_news_sort",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "menu_fixes.news_sort_site",
+      "link": true,
+      "trampoline_template": "gates/news_gates.S",
+      "section_name": ".news_gates",
+      "entry_symbol": "news_sort_gate",
+      "binds_mailbox": "packs.mbx_owned",
+      "extra": {
+        "mailbox_symbol": "owned_mailbox",
+        "defsyms": {
+          "native_news_sort": "menu_fixes.native_news_sort",
+          "native_news_resume": "menu_fixes.native_news_resume"
+        }
+      }
+    },
+    {
+      "id": "menu_fixes.gate_news_end",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "menu_fixes.news_end_site",
+      "link": false,
+      "trampoline_template": "gates/news_gates.S",
+      "section_name": ".news_gates",
+      "entry_symbol": "news_end_gate"
+    },
+    {
+      "id": "menu_fixes.gate_reset",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "menu_fixes.reset_site",
+      "link": false,
+      "trampoline_template": "gates/menu_perf_gates.S",
+      "section_name": ".menu_perf_gates",
+      "entry_symbol": "reset_default_second_refresh_gate",
+      "binds_mailbox": "packs.mbx_owned",
+      "extra": {
+        "mailbox_symbol": "owned_mailbox",
+        "defsyms": {
+          "reset_call_return": "menu_fixes.reset_call_return",
+          "native_refresh_continue": "menu_fixes.native_refresh_continue",
+          "native_persistence_tail": "menu_fixes.native_persistence_tail",
+          "native_child_sort": "menu_fixes.child_order_sort_fn"
+        }
+      }
+    },
+    {
+      "id": "menu_fixes.gate_child_order",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "menu_fixes.child_sort_site",
+      "link": true,
+      "trampoline_template": "gates/menu_perf_gates.S",
+      "section_name": ".menu_perf_gates",
+      "entry_symbol": "child_order_gate"
+    },
+    {
+      "id": "menu_fixes.op_lagrange_ui",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "menu_fixes.lagrange_ui_gate",
+      "before_hex": "01030054",
+      "after_hex": "18000014"
+    },
+    {
+      "id": "menu_fixes.op_lagrange_gp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "menu_fixes.lagrange_gameplay_gate",
+      "before_hex": "41030054",
+      "after_hex": "1a000014"
+    }
+  ],
+  "pin_windows": [
+    {
+      "id": "NEWS_SORT_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "menu_fixes.news_sort_site",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "NEWS_END_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "menu_fixes.news_end_site",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "MENU_RESET_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "menu_fixes.reset_site",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "MENU_CHILD_SORT_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "menu_fixes.child_sort_site",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    }
+  ]
+}

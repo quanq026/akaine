@@ -59,7 +59,7 @@ class AKFCSourceTests(unittest.TestCase):
     def test_loader_source_has_release_hardening(self):
         source = (
             ROOT
-            / "patches/shared/native/akfc_loader.cpp"
+            / "patches/arcaea-7.3.1-arm64/native/akfc/akfc_loader.cpp"
         ).read_text(encoding="utf-8")
         self.assertNotIn("Java_low_moe_AkfcLoader_decryptFile", source)
         self.assertIn("Java_low_moe_AkfcLoader_installHooks", source)
@@ -67,13 +67,13 @@ class AKFCSourceTests(unittest.TestCase):
         self.assertIn("#define LOGI(...) ((void)0)", source)
 
     def test_loader_uses_prefixed_static_crypto(self):
-        guide = (ROOT / "patches/shared/README.md").read_text(
+        guide = (ROOT / "patches/arcaea-7.3.1-arm64/README.md").read_text(
             encoding="utf-8"
         )
         self.assertIn("build_boringssl_android.py", guide)
         self.assertEqual(len(build_boringssl_android.REVISION), 40)
         source = (
-            ROOT / "patches/shared/native/akfc_loader.cpp"
+            ROOT / "patches/arcaea-7.3.1-arm64/native/akfc/akfc_loader.cpp"
         ).read_text(encoding="utf-8")
         self.assertIn("p_EVP_AEAD_CTX_open = akfc_EVP_AEAD_CTX_open", source)
         self.assertNotIn('dlopen("libcrypto.so"', source)

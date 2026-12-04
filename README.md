@@ -1,6 +1,7 @@
 # Akaine 7.3.1
 
 English | [Tiếng Việt](README.vi.md)
+
 ![Akaine](docs/images/akaine-hero.png)
 
 <p align="center">
@@ -15,27 +16,25 @@ English | [Tiếng Việt](README.vi.md)
 </p>
 
 <p align="center">
-  <strong><a href="docs/guide/06-build-android-client.md">Prepare client files</a></strong> ·
-  <a href="docs/guide/README.md">Start the guide</a>
+  <strong><a href="docs/guide/06-build-android-client.md">Build the Android 7.3.1 client</a></strong> ·
+  <a href="docs/guide/README.md">Start the server guide</a>
 </p>
 
-Akaine is a setup guide and public source repository for a server and Android client based on Arcaea 7.0.255. The guide starts with a clean Windows computer and a new cloud account. You do not need previous experience with Linux, Cloudflare or Android builds.
+Akaine is a self-contained public repository and zero-to-production setup guide for running a private server and building a patched **Android `arm64-v8a` client for Arcaea `7.3.1` (`versionCode 1210500`)**. The guide starts from a clean Windows workstation and a fresh cloud account—no prior Linux, Cloudflare, or Android NDK experience required.
 
-The guide and public client patches target only version 7.3.1 with version code 1209852. Older and newer Arcaea releases use different files and native offsets, so they are outside this repository's instructions.
-
-The repository contains the guide, server and build tools. The APK input and game content are supplied separately when the guide needs them.
+Everything in this repository targets **Arcaea `7.3.1` (`1210500`, Android `arm64-v8a`)**. Older and newer releases use different binary layouts and native offsets and are intentionally excluded. Commercial game packages, audio, charts, and private keys are never stored in Git; you supply them locally at build and deploy time.
 
 | What you want to do | Where to start |
 | --- | --- |
-| Prepare the original client | [Verify and merge Arcaea 7.3.1 ARM64](docs/guide/06-build-android-client.md) |
-| Set up your own server | [Start from a clean machine](docs/guide/) |
-| Browse the 7.3.1 port | [Native patches, Android bindings and CLI source](patches/arcaea-7.3.1-arm64/). The standalone 7.3.1 build is still pending. |
+| Build a patched 7.3.1 Android APK in one command | [Chapter 6: Build, sign and verify the Android client](docs/guide/06-build-android-client.md) |
+| Set up a complete server from scratch | [Start from a clean machine](docs/guide/README.md) |
+| Inspect the 7.3.1 native patch architecture | [Arcaea 7.3.1 ARM64 patch tree & architecture](patches/arcaea-7.3.1-arm64/README.md) |
 
-**Starting from scratch? Check these inputs before renting a VPS.**
+**Three inputs to check before renting a VPS:**
 
-1. **To prepare the stock client:** download the 7.3.1 ARM64 XAPK and follow the client chapter. The output is a stock `merged.apk`.
-2. **To self-host:** obtain an authorized [prepared 7.3.1 content kit](docs/guide/04-private-resources.md). It must include the manifest, bundle parts, catalogue and individual song files.
-3. **To play:** you need a patched, signed Akaine 7.3.1 APK configured for your hostname. This repo provides patch source and stock preparation. A complete public APK build command is pending.
+1. **Stock client input:** the unmodified Arcaea `7.3.1` (`1210500`) ARM64 XAPK (verified by SHA-256 and merged automatically by `python -m akaine_build`).
+2. **Content kit for self-hosting:** an authorized [7.3.1 content baseline](docs/guide/04-private-resources.md) containing the manifest, bundle parts, song/pack catalogues, and per-song download files.
+3. **Operator keys (generated locally, kept outside Git):** an Android APK signing keystore, a 64-byte catalogue HMAC key (`--generate-catalogue-key`), and an optional AKFC RSA-3072 keypair + BoringSSL archive for encrypted fan charts.
 
 ## Features
 
@@ -43,127 +42,73 @@ The repository contains the guide, server and build tools. The APK input and gam
 
 | Feature | Supported capabilities |
 | --- | --- |
-| Accounts | Registration, login, sessions and login/registration rate limits. |
-| Scores and Potential | Score submission/checks, play history, Best 50 Potential and chart rankings. |
-| Friends | Friend lists, adding/removing friends and score comparisons. |
-| Cloud Sync | Upload/download of saves and shared content-unlock policies. |
-| World Mode | Maps, stamina, progression and rewards. |
-| Characters | Ownership, levels, awakening and supported partner skills. |
-| Course Mode | Course progression, results and completion rewards. |
-| Songs and packs | Dynamic catalogue, song/pack ownership and unlocks using in-game currency. |
-| Gifts and missions | Presents, redeem codes and basic beginner missions. |
-| Content delivery | In-game bundle updates, per-song downloads, download checks and AKFC-encrypted charts. |
-| Administration | Web admin, permission-based API, account/content tools and score/Potential logs. |
-| Discord bot | Account creation/linking, profiles, recent plays, B30 images and player rankings. |
-
-**Support notes:** World Mode boosts and some partner skills may differ from the
-official game. Link Play room/matchmaking code is included, but requires separate
-setup and client compatibility verification.
+| Accounts & security | Registration, login, `scrypt` password hashing (with automatic legacy SHA-256 upgrade), IP rate limiting, CSRF protection, and 8-hour web-admin sessions. |
+| Scores and Potential | Score submission/checks, play history, Best 50 Potential (`ptt_v7`), and chart rankings. |
+| Friends & Cloud Sync | Friend lists, score comparisons, cloud save upload/download, and shared unlock policies. |
+| World & Course Mode | Maps, stamina, progression, partners, levels, awakening, supported partner skills, and Course Mode. |
+| Songs, packs & content | Dynamic catalogue, pack/song ownership, in-game content bundle updates, per-song downloads, anomaly target expansion, and AKFC-encrypted charts. |
+| Administration & Discord bot | Optional web admin (disabled by default), CLI user provisioning, account linking, profiles, recent plays, and B30 image generation. |
 
 Setup: [game server](docs/guide/05a-install-game-server.md) ·
 [Discord bot](docs/guide/05b-discord-bot.md) ·
 [content bundles](docs/guide/07-build-release-content-bundle.md).
 
-### Android client
+### Android `arm64-v8a` 7.3.1 client (`python -m akaine_build build`)
 
 | Feature | Supported capabilities |
 | --- | --- |
-| Native fan charts | Custom charts played through the native game engine, including AKFC-encrypted charts. |
-| Mod library | A dedicated category for custom content and an expandable pack catalogue. |
-| Song selection | Search, difficulty selection, sorting, grouping and filters. |
-| Characters and skills | Character selection, supported native skills and skill sealing. |
-| Anomaly Replay | Enable or disable replay for supported native anomaly scenes. |
-| Online services | Private-server login and Cloud Sync. |
-| CLI over ADB | Read game state and operate menus, gameplay controls and recognized guides without coordinate clicks or image scanning. |
-| Diagnostics | Native event logs, state inspection and log/screenshot export. |
+| One-command 4-phase builder | Verifies stock `7.3.1` (`1210500`), runs single-pass ELF VA-gap patching with bit-exact revert self-check, compiles native `.so` modules in parallel, patches DEX/AXML/ARSC/CSB, aligns to 16 KB pages, and signs v2+v3. |
+| Custom server & catalogue key | Routes all API/login/bundle traffic to any operator HTTPS domain (`<= 31` ASCII chars for the base URL) and embeds an operator-owned 64-byte catalogue HMAC key. |
+| Unlimited packs & Mod library | Dynamic owned-pack store (`libakaine_packs73.so`) removing the stock 100-pack ceiling, plus a dedicated 6th **Mod** sidebar category (`libakaine_mod73.so`). |
+| Native fan charts, AKFC & BGA | Native chart engine with AKFC encrypted `.aff` decryption (`libakfcloader.so`), custom WAV routing + silent fallback (`libakaine_wav73.so`), April Fools AFF syntax unlock, and native `video_1080.mp4`/`video_720.mp4`/`video.mp4` Video BGA playback. |
+| 120 FPS & gameplay fixes | API 30+ 60/120 Hz pacing, viewport culling, VBO orphaning, Hard/Nullified 0-HP result fix, Pack Append missing-overlay guard, Lagrange skill bypass, BYD/ETR 4th-slot switcher, and Anomaly Replay toggle. |
+| Optional semantic CLI over ADB | Optional `--with-cli` (`libakaine_cli73.so`) paired with `python -m akaine_cli` for deterministic QA automation without coordinate taps. |
 
 Usage: [build the client](docs/guide/06-build-android-client.md) ·
 [CLI commands](docs/guide/06a-semantic-cli.md) ·
 [add a native fan chart](docs/guide/09-add-fan-chart.md).
 
-**Compatibility:** Fan charts must use the supported native format; an ArcCreate
-runtime is not included. CLI guide handling covers recognized steps.
-
 ## What you will build
 
 By the end of the guide, you will have:
 
-- a Linux server running on Amazon Lightsail
-- a domain protected by Cloudflare
-- a private-server API reachable over HTTPS
-- a private resource store for bundles and song files
-- an original 7.3.1 Android input verified and merged from APKPure
-- a Discord bot for accounts and score tools
-- a backup and recovery routine
-
-To connect a client to your server, supply a compatible APK built for your hostname; see [chapter 6](docs/guide/06-build-android-client.md).
+- a Linux server running on Amazon Lightsail behind nginx + HTTPS + Cloudflare
+- a private Cloudflare R2 store for 7.3.1 content bundles and protected song assets
+- a patched, 16 KB-aligned, operator-signed **Akaine 7.3.1** Android APK pointed at your domain
+- a repeatable 7.3.1 content bundle release workflow (`scripts/build_content_bundle.py`)
+- an optional Discord bot for accounts and B30 tools, plus automated backups
 
 ![Akaine platform overview](docs/images/akaine-platform-overview.svg)
 
 ## Repository layout
 
-- [Android builder](akaine_build/) verifies the original package. [Versioned patches](patches/) contain the port source. Shared patch source lives in [patches/shared](patches/shared/).
-- [Semantic CLI](akaine_cli/) operates an installed client.
-- [Server](server/) serves the game API. Setup instructions are in [the guide](docs/guide/).
+- [akaine_build/](akaine_build/): One-command 7.3.1 Android APK patcher (`prepare` and `build`), ELF/DEX/AXML/CSB tooling, and 16 KB alignment + v2/v3 signing.
+- [patches/arcaea-7.3.1-arm64/](patches/arcaea-7.3.1-arm64/): Self-contained 7.3.1 `arm64-v8a` lock table, 14 feature specs, ARM64 assembly gates, native C++ modules, Smali bindings, and Mod divider artwork.
+- [akaine_cli/](akaine_cli/): Host-side semantic ADB controller for optional `--with-cli` QA builds.
+- [server/](server/): Hardened Arcaea 7.3.1 private server (`waitress` + SQLite + content policy + AKFC tools).
+- [scripts/](scripts/): 7.3.1 content bundle builder, AKFC key/chart encryption scripts, BoringSSL Android build script, workstation doctor, and public-repo CI guards.
+- [cloudflare/protected-assets/](cloudflare/protected-assets/): Cloudflare Worker for signed R2 asset delivery.
+- [server/tools/discord_bot.py](server/tools/discord_bot.py): Optional Discord bot for account linking, recent scores, and B30 cards.
 
 ## Start the guide
 
-- [Prepare the original Android package](docs/guide/06-build-android-client.md) if you already have the tools and build inputs.
-- [Set up your own server](docs/guide/) if you are starting from scratch.
+- [Build the Android 7.3.1 APK right away](docs/guide/06-build-android-client.md) if you already have a server and Android build tools.
+- [Follow the full zero-to-production guide](docs/guide/README.md) if you are starting from scratch.
 
-1. [See how the system works](docs/guide/01-architecture.md).
+1. [Understand how Akaine works](docs/guide/01-architecture.md).
 2. [Create the cloud server and connect a domain](docs/guide/02-cloud-domain.md).
 3. [Prepare your Windows computer](docs/guide/03-workstation.md).
 4. [Get and verify the private resource kit](docs/guide/04-private-resources.md).
 5. [Configure R2](docs/guide/05-cloudflare-content.md), [install the game server](docs/guide/05a-install-game-server.md), [run the optional Discord bot](docs/guide/05b-discord-bot.md), and [set up backups](docs/guide/05c-backup-recovery.md).
-6. [Prepare the original Android client](docs/guide/06-build-android-client.md).
-7. [Publish a prepared 7.3.1 bundle](docs/guide/07-build-release-content-bundle.md).
+6. [Build, sign and verify the Android 7.3.1 client](docs/guide/06-build-android-client.md).
+7. [Build and release a 7.3.1 content bundle](docs/guide/07-build-release-content-bundle.md).
 8. [Learn from the failures encountered while building Akaine](docs/guide/08-lessons-and-failures.md).
 9. [Add a fan chart and place it in a pack](docs/guide/09-add-fan-chart.md).
 
-Start with chapter one and continue in order. Every later chapter assumes the
-previous chapter's checks have passed.
-
-## Before you start
-
-Set aside an uninterrupted afternoon for the first setup. You need:
-
-- a Windows 10 or Windows 11 computer with at least 30 GB free
-- an Android phone or a computer capable of running an Android emulator
-- a payment card accepted by AWS and your domain registrar
-- an email address you control and can protect with two-factor authentication
-- the private Akaine resource kit and its expected SHA-256 value
-
-New AWS customers may receive up to USD 200 in credits for six months, enough
-to cover the Lightsail server during the initial setup period. Vietnamese
-citizens aged 18 to 23 may also qualify for one free `.id.vn` domain for two
-years through participating `.vn` registrars such as iNET. Promotional domains
-can start at roughly 40,000 VND, but check the renewal price before buying.
-
-Cloudflare DNS, CDN and SSL use the Free plan. R2 includes 10 GB of Standard
-storage each month, and extra storage costs USD 0.015 per GB-month. For a small
-installation, the R2 bill is usually below USD 1 per month unless you keep many
-duplicate releases or serve unusually heavy traffic.
-
-When the AWS credits expire, you can pay for the same Lightsail server or move
-the installation to another VPS provider.
-
-## Private resources
-
-Download the unmodified client from the APKPure link in chapter 6. Obtain the
-matching content catalogue, AKFC inputs and game content privately from the
-project owner or another authorized provider. The private kit includes a
-manifest so you can verify every file before using it.
-
 ## Credits
 
-Akaine credits
-[Lost-MSth/Arcaea-server](https://github.com/Lost-MSth/Arcaea-server) as an
-upstream reference for its server work.
+Akaine credits [Lost-MSth/Arcaea-server](https://github.com/Lost-MSth/Arcaea-server) as an upstream reference for its server work.
 
 ## License and ownership
 
-Akaine-owned source contributions are published under the MIT License.
-Third-party code keeps its original license. The MIT License does not grant
-permission to redistribute commercial game clients, music, charts, artwork or
-other material owned by someone else.
+Akaine-owned source contributions are published under the MIT License. Third-party code keeps its original license. The MIT License does not grant permission to redistribute commercial game clients, music, charts, artwork, or other material owned by someone else.

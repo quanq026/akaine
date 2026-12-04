@@ -203,6 +203,92 @@ class AndroidClientBuilderTests(unittest.TestCase):
                 ["test-operation"],
             )
 
+    def test_shared_route_xor_encodes_arbitrary_https_host_and_rejects_invalid(self):
+        from akaine_build.phase_a import (
+            _SHARED_ROUTE_KS32,
+            encode_shared_route_blob,
+            validate_shared_api_url,
+        )
+
+        before_hex = "00" * 54
+        encoded = bytes.fromhex(encode_shared_route_blob("https://api.example.com/", before_hex))
+        self.assertEqual(len(encoded), 54)
+        decoded = bytes(c ^ k for c, k in zip(encoded, _SHARED_ROUTE_KS32)).split(b"\0", 1)[0]
+        self.assertEqual(decoded, b"https://api.example.com/")
+
+        with self.assertRaisesRegex(ValueError, "https://"):
+            validate_shared_api_url("http://api.example.com/")
+        with self.assertRaisesRegex(ValueError, "end with '/'"):
+            validate_shared_api_url("https://api.example.com")
+        with self.assertRaisesRegex(ValueError, "maximum supported length"):
+            validate_shared_api_url("https://very-long-api-subdomain.example.com/")
+
+    def test_catalogue_key_loader_supports_generate_raw_hex_and_base64(self):
+        import base64
+        from akaine_build.phase_a import decode_catalogue_key_bytes, load_or_generate_catalogue_key
+
+        with tempfile.TemporaryDirectory() as directory:
+            key_path = Path(directory) / "catalogue.key"
+            with self.assertRaises(FileNotFoundError):
+                load_or_generate_catalogue_key(key_path, generate=False)
+            generated = bytes(load_or_generate_catalogue_key(key_path, generate=True))
+            self.assertEqual(len(generated), 64)
+            self.assertEqual(bytes(load_or_generate_catalogue_key(key_path, generate=False)), generated)
+            self.assertEqual(bytes(decode_catalogue_key_bytes(generated.hex().encode("ascii"))), generated)
+            self.assertEqual(bytes(decode_catalogue_key_bytes(base64.b64encode(generated))), generated)
+            with self.assertRaisesRegex(ValueError, "64 raw bytes"):
+                decode_catalogue_key_bytes(b"too-short")
+
+    def test_revert_manifest_round_trip_restores_exact_stock_bytes(self):
+        from akaine_build.elf_tools import RevertManifest, apply_revert
+
+        stock = b"HEADER" + b"A" * 16 + b"TAIL"
+        patched = b"HDR_ED" + b"A" * 4 + b"ZZZZ" + b"A" * 12 + b"INSERTED" + b"TAIL"
+        manifest = RevertManifest(
+            target_binary="libtest.so",
+            stock_sha256=hashlib.sha256(stock).hexdigest(),
+            inserted_slices=[{"offset": 22, "length": 8}],
+            pre_shift_header_edits=[{"stock_offset": 0, "original_hex": b"HEADER".hex()}],
+            byte_patches=[{"stock_offset": 10, "original_hex": b"AAAA".hex()}],
+        )
+        # Apply byte patch onto a patched buffer that matches the revert order
+        buf = bytearray(stock)
+        buf[10:14] = b"ZZZZ"
+        buf[0:6] = b"HDR_ED"
+        buf[22:22] = b"INSERTED"
+        self.assertEqual(apply_revert(bytes(buf), manifest), stock)
+
+    def test_builder73_routes_and_spec_selection(self):
+        from akaine_build.builder73 import BuildConfig, build_routes_dict, select_active_specs
+
+        routes = build_routes_dict("https://api.example.com/")
+        self.assertEqual(routes["login"], "https://api.example.com/auth/login")
+        self.assertEqual(routes["aggregate"], "https://api.example.com/compose/aggregate?calls=")
+        self.assertEqual(routes["bundle"], "https://api.example.com/game/content_bundle")
+        routes_split = build_routes_dict("https://api.example.com/", "https://auth.example.com/auth/login")
+        self.assertEqual(routes_split["login"], "https://auth.example.com/auth/login")
+
+        cfg = BuildConfig(
+            source=Path("dummy.apk"),
+            output=Path("out.apk"),
+            api_url="https://api.example.com/",
+            ndk=Path("ndk"),
+            build_tools=Path("bt"),
+            java=Path("java"),
+            jadx=Path("jadx.jar"),
+            keep_stock_catalogue_key=True,
+            without_akfc=True,
+            with_cli=False,
+        )
+        ids = [s.id for s in select_active_specs(cfg)]
+        self.assertNotIn("catalogue_auth", ids)
+        self.assertNotIn("akfc", ids)
+        self.assertNotIn("cli", ids)
+        self.assertIn("routes", ids)
+        self.assertIn("packs", ids)
+        self.assertIn("video_af", ids)
+        self.assertIn("perf_120fps", ids)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -1,4 +1,5 @@
 import os
+import logging
 import sqlite3
 import traceback
 from atexit import register
@@ -33,24 +34,36 @@ class Connect:
                 'file:arc_tmp?mode=memory&cache=shared', uri=True, timeout=10)
         else:
             self.conn = sqlite3.connect(self.file_path, timeout=10)
-        self.c = self.conn.cursor()
+        try:
+            if not self.in_memory:
+                self.conn.execute('PRAGMA busy_timeout = 15000')
+                self.conn.execute('PRAGMA foreign_keys = ON')
+            self.c = self.conn.cursor()
+        except BaseException:
+            self.conn.close()
+            raise
         return self.c
 
     def __exit__(self, exc_type, exc_val, exc_tb) -> bool:
+        """Keep legacy error policy; always release the owned connection.
+
+        Domain errors commit and propagate. Unexpected errors roll back, log
+        and are suppressed. Routes rely on that contract; changing it requires
+        a separate transaction-policy migration.
+        """
         flag = True
-        if exc_type is not None:
-            if issubclass(exc_type, ArcError):
-                flag = False
-            else:
-                self.conn.rollback()
-
-                self.logger.error(
-                    traceback.format_exception(exc_type, exc_val, exc_tb))
-
-        self.conn.commit()
-        self.conn.close()
-
-        return flag
+        try:
+            if exc_type is not None:
+                if issubclass(exc_type, ArcError):
+                    flag = False
+                else:
+                    self.conn.rollback()
+                    logger = self.logger if self.logger is not None else logging.getLogger(__name__)
+                    logger.error(traceback.format_exception(exc_type, exc_val, exc_tb))
+            self.conn.commit()
+            return flag
+        finally:
+            self.conn.close()
 
 
 class Query:

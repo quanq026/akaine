@@ -32,7 +32,7 @@ def validate_identity(metadata, live_pid, *, target=STAGING):
         raise CliError("PROTOCOL_ERROR", "The QA bridge must declare application version 7.3.1.")
     if target.environment == "staging":
         return metadata
-    # V36 predates this field; never infer a newer contract from its bundle files.
+    # Default to the supported 7.3.1 contract when older bridge metadata omits the field.
     version = metadata.get("application_version", catalogue.QA73_VERSION)
     if not isinstance(version, str):
         raise CliError("PROTOCOL_ERROR", "Bridge application version is malformed.")

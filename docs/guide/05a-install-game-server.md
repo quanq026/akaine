@@ -154,7 +154,16 @@ cd /srv/akaine/repo/server
 sha256sum database/songs/songlist database/song_metadata.json database/client_catalogs/7.3.1/packlist database/bundle/*.json
 ```
 
-The sample serves individual songs from the server. For Worker-based song delivery, see [Cloudflare and R2 setup](05-cloudflare-content.md). Verify the configuration before starting.
+The sample serves individual songs from the server. For Worker-based signed song delivery (recommended when serving songs from R2), see [Cloudflare and R2 setup](05-cloudflare-content.md) and write the matching signing secret to `/srv/akaine/repo/server/.asset-signing.env` (loaded automatically by `arcaea-server.service`):
+
+```bash
+sudo install -o akaine -g akaine -m 0600 /dev/null /srv/akaine/repo/server/.asset-signing.env
+sudo -u akaine nano /srv/akaine/repo/server/.asset-signing.env
+# Add:
+# PROTECTED_ASSET_SIGNING_SECRET=<same-secret-configured-on-your-worker>
+```
+
+Verify the configuration before starting.
 
 ```bash
 cd /srv/akaine/repo/server

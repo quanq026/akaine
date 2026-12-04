@@ -1,0 +1,114 @@
+{
+  "schema_version": 1,
+  "id": "akfc",
+  "tier": "A",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "akfc.got_fopen",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "fopen"
+      },
+      "invariants": {
+        "require_same_16k_relro_page_group": "akfc_io_got"
+      }
+    },
+    {
+      "id": "akfc.got_open",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "open"
+      },
+      "invariants": {
+        "require_same_16k_relro_page_group": "akfc_io_got"
+      }
+    },
+    {
+      "id": "akfc.got_open_2",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "__open_2"
+      },
+      "invariants": {
+        "require_same_16k_relro_page_group": "akfc_io_got"
+      }
+    },
+    {
+      "id": "akfc.got_stat",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "stat"
+      },
+      "invariants": {
+        "require_same_16k_relro_page_group": "akfc_io_got"
+      }
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [],
+  "pin_windows": [],
+  "native_module": {
+    "name": "libakfcloader.so",
+    "stl": "static",
+    "sources": [
+      "native/akfc/akfc_loader.cpp"
+    ],
+    "include_dirs": [
+      "@embedded_key_dir",
+      "native/akfc"
+    ],
+    "static_libs": [
+      "@libakfc_crypto_a"
+    ],
+    "cflags": [
+      "-fPIC",
+      "-fvisibility-inlines-hidden",
+      "-Wno-unused-function",
+      "-Wno-unused-variable",
+      "-Wno-unused-parameter",
+      "-Wno-sign-compare"
+    ],
+    "abi_header_out": "generated/akfc_core73_pins.h",
+    "pins_header_out": "generated/akfc_pins.h",
+    "load_method": "smali",
+    "smali_template": "smali/AkfcLoader.smali",
+    "smali_dest_rel": "low/moe/AkfcLoader.smali",
+    "smali_hooks": [
+      {
+        "phase": "app_onCreate",
+        "priority": 10,
+        "upstream_class": "low/moe/AppActivity",
+        "upstream_method": "onCreate(Landroid/os/Bundle;)V",
+        "mode": "relinker_try_end_21",
+        "invoke": "    invoke-static {}, Llow/moe/AkfcLoader;->init()V"
+      },
+      {
+        "phase": "app_onDestroy",
+        "priority": 10,
+        "upstream_class": "low/moe/AppActivity",
+        "upstream_method": "onDestroy()V",
+        "mode": "insert_before_method_return",
+        "invoke": "    invoke-static {}, Llow/moe/AkfcLoader;->close()V"
+      }
+    ],
+    "expected_jni_exports": [
+      "Java_low_moe_AkfcLoader_installHooks",
+      "Java_low_moe_AkfcLoader_wipeDecrypted"
+    ]
+  }
+}

@@ -205,7 +205,6 @@ The complete Android tool list is:
 git
 python
 node
-npm
 java
 adb
 zipalign

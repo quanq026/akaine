@@ -1,0 +1,561 @@
+{
+  "schema_version": 1,
+  "id": "packs",
+  "tier": "A",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "packs.owned_constructor_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {
+        "insn_mnemonics": [
+          "STP",
+          "B"
+        ]
+      }
+    },
+    {
+      "id": "packs.owned_reset_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "packs.owned_append_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "packs.owned_reserved_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "packs.owned_finish_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "packs.owned_pointer_member_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "packs.owned_song_member_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "packs.owned_id_member_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "packs.owned_header_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s2_fingerprint"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "packs.native_constructor_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_reset_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_append_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_reserved_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_finish_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_song_member_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_id_member_missing",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_id_member_owned",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_string_equal",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s1_ehframe_window"
+        ]
+      }
+    },
+    {
+      "id": "packs.native_header_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "packs.header_append_string",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s1_ehframe_window"
+        ]
+      }
+    }
+  ],
+  "mailboxes": [
+    {
+      "id": "packs.mbx_owned",
+      "target_binary": "libcocos2dcpp.so",
+      "size": 128,
+      "align": 16
+    }
+  ],
+  "patch_ops": [
+    {
+      "id": "packs.gate_ctor",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_constructor_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_constructor_gate",
+      "binds_mailbox": "packs.mbx_owned",
+      "extra": {
+        "mailbox_symbol": "owned_mailbox",
+        "defsyms": {
+          "native_constructor_continue": "packs.native_constructor_continue",
+          "native_reset_continue": "packs.native_reset_continue",
+          "native_append_continue": "packs.native_append_continue",
+          "native_reserved_continue": "packs.native_reserved_continue",
+          "native_finish_continue": "packs.native_finish_continue",
+          "native_song_member_continue": "packs.native_song_member_continue",
+          "native_id_member_missing": "packs.native_id_member_missing",
+          "native_id_member_owned": "packs.native_id_member_owned",
+          "native_string_equal": "packs.native_string_equal",
+          "native_header_continue": "packs.native_header_continue"
+        }
+      }
+    },
+    {
+      "id": "packs.gate_reset",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_reset_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_reset_gate"
+    },
+    {
+      "id": "packs.gate_append",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_append_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_append_gate"
+    },
+    {
+      "id": "packs.gate_reserved",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_reserved_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_reserved_gate"
+    },
+    {
+      "id": "packs.gate_finish",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_finish_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_finish_gate"
+    },
+    {
+      "id": "packs.gate_ptr",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_pointer_member_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_pointer_member_gate"
+    },
+    {
+      "id": "packs.gate_song",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_song_member_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_song_member_gate"
+    },
+    {
+      "id": "packs.gate_id",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_id_member_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_id_member_gate"
+    },
+    {
+      "id": "packs.gate_header",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "packs.owned_header_gate",
+      "trampoline_template": "gates/owned_gates.S",
+      "section_name": ".owned_gates",
+      "entry_symbol": "owned_header_gate"
+    }
+  ],
+  "pin_windows": [
+    {
+      "id": "PACK_CTOR_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_constructor_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_RESET_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_reset_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_APPEND_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_append_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_RESERVED_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_reserved_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_FINISH_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_finish_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_PTR_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_pointer_member_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_SONG_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_song_member_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_ID_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_id_member_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_HEADER_SITE",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.owned_header_gate",
+      "rel_start": 0,
+      "length": 4,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_CTOR_CONT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_constructor_continue",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_RESET_CONT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_reset_continue",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_APPEND_CONT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_append_continue",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_RESERVED_CONT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_reserved_continue",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_FINISH_CONT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_finish_continue",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_SONG_CONT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_song_member_continue",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_ID_MISSING",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_id_member_missing",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_ID_OWNED",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_id_member_owned",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_STREQ",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_string_equal",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    },
+    {
+      "id": "PACK_HEADER_CONT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "packs.native_header_continue",
+      "rel_start": 0,
+      "length": 12,
+      "pin_mode": "post_patch"
+    }
+  ],
+  "native_module": {
+    "name": "libakaine_packs73.so",
+    "stl": "static",
+    "sources": [
+      "native/packs/owned_pack_module.cpp"
+    ],
+    "abi_header_out": "generated/packs_abi.h",
+    "pins_header_out": "generated/packs_pins.h",
+    "load_method": "smali",
+    "smali_template": "smali/AkainePacks73.smali",
+    "smali_hooks": [
+      {
+        "phase": "renderer_pre_init",
+        "priority": 10,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onSurfaceCreated(Ljavax/microedition/khronos/opengles/GL10;Ljavax/microedition/khronos/egl/EGLConfig;)V",
+        "anchor_pattern": "    invoke-static {p1, p2}, Lorg/cocos2dx/lib/Cocos2dxRenderer;->nativeInit(II)V",
+        "mode": "insert_before_anchor",
+        "invoke": "    invoke-static {}, Lorg/cocos2dx/lib/AkainePacks73;->prepare()V"
+      }
+    ],
+    "expected_jni_exports": [
+      "Java_org_cocos2dx_lib_AkainePacks73_prepareNative"
+    ]
+  }
+}

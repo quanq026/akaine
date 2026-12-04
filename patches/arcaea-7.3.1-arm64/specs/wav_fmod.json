@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "id": "wav_fmod",
+  "tier": "B",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "wav_fmod.log_patch_site",
+      "target_binary": "libfmodProvider.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": []
+      }
+    },
+    {
+      "id": "wav_fmod.create_sound_got",
+      "target_binary": "libfmodProvider.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "_ZN4FMOD6System11createSoundEPKcjP22FMOD_CREATESOUNDEXINFOPPNS_5SoundE"
+      }
+    },
+    {
+      "id": "wav_fmod.span_0",
+      "target_binary": "libfmodProvider.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window"
+        ]
+      }
+    },
+    {
+      "id": "wav_fmod.span_1",
+      "target_binary": "libfmodProvider.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window"
+        ]
+      }
+    },
+    {
+      "id": "wav_fmod.span_2",
+      "target_binary": "libfmodProvider.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window"
+        ]
+      }
+    },
+    {
+      "id": "wav_fmod.span_3",
+      "target_binary": "libfmodProvider.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window"
+        ]
+      }
+    },
+    {
+      "id": "wav_fmod.span_4_plt",
+      "target_binary": "libfmodProvider.so",
+      "kind": "plt_stub",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "_ZN4FMOD6System11createSoundEPKcjP22FMOD_CREATESOUNDEXINFOPPNS_5SoundE"
+      }
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [
+    {
+      "id": "wav_fmod.provider_android_log",
+      "target_binary": "libfmodProvider.so",
+      "kind": "direct_bytes",
+      "site_symbol": "wav_fmod.log_patch_site",
+      "before_hex": "a8835b38a9835cf8c0fefff0009c37911f010072a102899a2e400094",
+      "after_hex": "3f030072a302969ac11cee30c2b7ed70800080521f2003d52a400094"
+    }
+  ],
+  "pin_windows": [],
+  "native_module": {
+    "name": "libakaine_wav73.so",
+    "stl": "none",
+    "sources": [
+      "native/wav/wave_bridge.cpp"
+    ],
+    "include_dirs": [
+      "native/wav"
+    ],
+    "abi_header_out": "generated/sfx_files.h",
+    "pins_header_out": "generated/sfx_provider_pins.h",
+    "load_method": "smali",
+    "smali_template": "smali/AkaineWav73.smali",
+    "smali_hooks": [
+      {
+        "phase": "renderer_onSurfaceCreated",
+        "priority": 60,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onSurfaceCreated(Ljavax/microedition/khronos/opengles/GL10;Ljavax/microedition/khronos/egl/EGLConfig;)V",
+        "anchor_pattern": "    invoke-static {p1, p2}, Lorg/cocos2dx/lib/Cocos2dxRenderer;->nativeInit(II)V",
+        "mode": "insert_after_anchor",
+        "invoke": "    invoke-static {}, Lorg/cocos2dx/lib/AkaineWav73;->resume()V"
+      },
+      {
+        "phase": "custom_anchor",
+        "priority": 61,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onPause()V",
+        "anchor_pattern": "    invoke-static {}, Lorg/cocos2dx/lib/Cocos2dxRenderer;->nativeOnPause()V",
+        "mode": "insert_after_anchor",
+        "invoke": "    invoke-static {}, Lorg/cocos2dx/lib/AkaineWav73;->pause()V"
+      },
+      {
+        "phase": "custom_anchor",
+        "priority": 62,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onResume()V",
+        "anchor_pattern": "    invoke-static {}, Lorg/cocos2dx/lib/Cocos2dxRenderer;->nativeOnResume()V",
+        "mode": "insert_after_anchor",
+        "invoke": "    invoke-static {}, Lorg/cocos2dx/lib/AkaineWav73;->resume()V"
+      }
+    ],
+    "expected_jni_exports": [
+      "Java_org_cocos2dx_lib_AkaineWav73_nativeResume",
+      "Java_org_cocos2dx_lib_AkaineWav73_nativePause"
+    ]
+  }
+}

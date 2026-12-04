@@ -9,11 +9,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import create_user_cli as provision
 import discord_bot_core as core
+from core import account_provisioning as accounts
+from core.password_hash import verify_password as verify_user_password
 
 
 SCHEMA = '''
@@ -43,8 +45,8 @@ class AtomicAccountTests(unittest.TestCase):
             connection.executescript(SCHEMA)
         self.repository = core.BotRepository(self.game, self.mapping)
         self.repository.migrate_mapping_schema()
-        for mock in (patch.object(provision, 'configured_default_memories', return_value=67),
-                     patch.object(provision, 'bootstrap_mission_ids', return_value=('known-mission',))):
+        for mock in (patch.object(accounts, 'configured_default_memories', return_value=67),
+                     patch.object(accounts, 'bootstrap_mission_ids', return_value=('known-mission',))):
             mock.start()
             self.addCleanup(mock.stop)
 
@@ -56,13 +58,47 @@ class AtomicAccountTests(unittest.TestCase):
             counts['mapping'] = connection.execute('SELECT COUNT(*) FROM user_mapping').fetchone()[0]
         return counts
 
+    def test_shared_domain_import_has_no_cli_config_or_database_side_effects(self):
+        script = '''
+import sqlite3, sys
+from unittest.mock import patch
+sys.path.insert(0, sys.argv[1])
+before = list(sys.path)
+with patch.object(sqlite3, 'connect', side_effect=AssertionError('import opened a database')):
+    from core import account_provisioning
+assert sys.path == before
+assert not {'create_user_cli', 'discord_bot_core', 'core.config_manager', 'core.mission'} & sys.modules.keys()
+print('isolated domain import passed')
+'''
+        result = subprocess.run([sys.executable, '-I', '-c', script,
+                                 str(Path(__file__).resolve().parents[1])],
+                                capture_output=True, timeout=15)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn(b'isolated domain import passed', result.stdout)
+
+    def test_cli_and_bot_share_domain_functions_and_validation_errors(self):
+        self.assertIs(provision.provision_account, accounts.provision_account)
+        self.assertIs(core.provision_account, accounts.provision_account)
+        self.assertIs(provision.verify_created_account, accounts.verify_created_account)
+        self.assertIs(core.ValidationError, accounts.ValidationError)
+        self.assertTrue(issubclass(accounts.ValidationError, core.BotCoreError))
+
+    def test_domain_rejects_invalid_credentials_before_using_the_cursor(self):
+        for name, password in (('bad name', 'synthetic9'), ('QaPlayer', ' synthetic9')):
+            cursor = Mock()
+            with self.subTest(name=name), self.assertRaises(accounts.ValidationError):
+                accounts.provision_account(cursor, name, password)
+            cursor.execute.assert_not_called()
+
     def test_success_and_duplicate_retry_keep_one_complete_account(self):
         account = self.repository.create_account(100, 'QaPlayer', 'synthetic9')
         self.assertEqual(account.username, 'QaPlayer')
         self.assertEqual(self.counts(), {'user': 1, 'user_char': 2, 'user_char_full': 2,
                                       'user_mission': 1, 'user_item': 2, 'mapping': 1})
         with closing(sqlite3.connect(self.game)) as connection:
-            self.assertEqual(connection.execute('SELECT password FROM user').fetchone()[0], hashlib.sha256(b'synthetic9').hexdigest())
+            stored = connection.execute('SELECT password FROM user').fetchone()[0]
+            self.assertTrue(stored.startswith('scrypt$'))
+            self.assertEqual(verify_user_password('synthetic9', stored), (True, False))
         with self.assertRaises(core.AccountConflict):
             self.repository.create_account(100, 'QaPlayer', 'synthetic9')
         self.assertEqual(self.counts()['user'], 1)
@@ -79,14 +115,14 @@ class AtomicAccountTests(unittest.TestCase):
         self.assertEqual(self.repository.create_account(100, 'QaPlayer', 'synthetic9').user_id, 2000001)
 
     def test_provision_failure_rolls_back_and_caller_owns_transaction(self):
-        with patch.object(provision, 'verify_created_account', side_effect=RuntimeError('synthetic verify failure')):
+        with patch.object(accounts, 'verify_created_account', side_effect=RuntimeError('synthetic verify failure')):
             with self.assertRaises(RuntimeError):
                 self.repository.create_account(100, 'QaPlayer', 'synthetic9')
         self.assertEqual(set(self.counts().values()), {0})
         with closing(sqlite3.connect(self.game)) as connection:
             connection.row_factory = sqlite3.Row
             connection.execute('BEGIN IMMEDIATE')
-            provision.provision_account(connection.cursor(), 'QaPlayer', 'synthetic9')
+            accounts.provision_account(connection.cursor(), 'QaPlayer', 'synthetic9')
             self.assertTrue(connection.in_transaction)
             connection.rollback()
         self.assertEqual(self.counts()['user'], 0)
@@ -148,8 +184,9 @@ class AtomicAccountTests(unittest.TestCase):
         retained = ast.parse(Path(__file__).with_name('test_discord_bot.py').read_text(encoding='utf-8'))
         constructors = [node for node in ast.walk(retained) if isinstance(node, ast.Call)
                         and isinstance(node.func, ast.Attribute) and node.func.attr == 'BotSettings']
-        self.assertEqual(len(constructors), 1)
-        self.assertEqual(len(constructors[0].args), len(fields))
+        self.assertGreaterEqual(len(constructors), 1)
+        for ctor in constructors:
+            self.assertEqual(len(ctor.args), len(fields))
 
 
 if __name__ == '__main__':

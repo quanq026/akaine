@@ -1,54 +1,57 @@
-# Arcaea 7.3.1 ARM64 patch source
+# Arcaea 7.3.1 ARM64 Patch Architecture (`versionCode 1210500`)
 
-| Folder | Source |
+This directory is a self-contained, clean-room source tree for patching stock **Arcaea `7.3.1` (`1210500`, Android `arm64-v8a`)**. It is compiled and applied in one command by [`python -m akaine_build build`](../../docs/guide/06-build-android-client.md).
+
+## Directory layout
+
+| Path | Purpose |
 | --- | --- |
-| [native](native/) | Menu news limit, WAV playback, Mod UI, replay behavior, and 120 FPS rendering optimizations |
-| [android](android/) | Android bindings for dynamic packs, WAV playback, and API 30+ frame rate pacing |
-| [cli](cli/) | Device-side semantic CLI and scene actions |
+| [`lock73.json`](lock73.json) | Verified stock SHA-256 hashes for `libcocos2dcpp.so` and `libfmodProvider.so` plus the 206 `arm64-v8a` symbol addresses used by the patcher |
+| [`specs/`](specs/) | 14 declarative JSON feature specs (`android_identity`, `catalogue_auth`, `routes`, `akfc`, `packs`, `downloads`, `classic_fixes`, `menu_fixes`, `mod`, `replay_skill`, `wav_fmod`, `video_af`, `perf_120fps`, `cli`) |
+| [`gates/`](gates/) | 9 ARM64 assembly gate files compiled into the 16 KB-aligned `PHDR[1]` VA gap of `libcocos2dcpp.so` |
+| [`native/`](native/) | 7 standalone C++20 native modules compiled with Android NDK (`-Wl,-z,max-page-size=16384`, no `libc++_shared.so`) |
+| [`smali/`](smali/) | Android lifecycle loader bindings + `bundle_partials/` (`AkaineBundlePartialCache`) |
+| [`assets/`](assets/) | Mod category divider artwork (`mod-divider.png`) and default `sfx_files.json` |
 
-The original ARM64 package is Arcaea 7.3.1, build 1210500.
-[Download the ARM64 XAPK on APKPure](https://d.apkpure.net/b/XAPK/moe.low.arc?versionCode=1210500&nc=arm64-v8a&sv=24).
-The input verifier in [akaine_build](../../akaine_build/android.py) checks the
-XAPK, merges its five modules and verifies the merged APK hash.
+## 4-Phase Build Pipeline (`akaine_build`)
 
-This is a source checkpoint. The native modules still need generated ABI
-headers and a public packaging step. See the [client input guide](../../docs/guide/06-build-android-client.md) to prepare the original package.
+1. **Phase A — Single-Pass Core ELF Patching (`akaine_build/phase_a.py`):**
+   - Verifies stock SHA-256 of `libcocos2dcpp.so` and `libfmodProvider.so` before touching a byte.
+   - Allocates contiguous `.bss` mailboxes at the end of `PHDR[RW]` and compiles all enabled `gates/*.S` into a 16 KB-congruent `PHDR[1]` VA-gap insertion.
+   - Patches route gates (`login`, `aggregate`, `bundle`), encodes the operator's `<= 31`-byte HTTPS base URL into `routes.shared_api` via pure stream XOR, and optionally embeds the operator's 64-byte catalogue HMAC key into `catalogue_auth.initializer`.
+   - Enforces zero byte overlaps, 16 KB RELRO page grouping, preserved `.eh_frame` unwind tables, and a **mandatory bit-exact revert check** (`apply_revert(patched) == stock`) before continuing.
+2. **Phase B — ABI/Pin Generation & Parallel NDK Build (`akaine_build/phase_b.py`):**
+   - Inspects the post-Phase-A ELF layout (`rx_end`, `rw_va`, `relro_end`, gate sections, and pinned code windows) to emit exact C++ headers (`packs_abi.h`, `akfc_core73_pins.h`, `mod_abi73.h`, `replay_abi73.h`, `sfx_provider_pins.h`, `perf_abi.h`, `cli73_pins.h`).
+   - Compiles all enabled C++20 `.so` modules concurrently using Android NDK `clang++`, verifying `0x4000` `PT_LOAD` alignment, `W^X`, zero `libc++_shared.so` dependency, and required JNI exports via `llvm-nm`.
+   - For `libakfcloader.so`, links against the operator's static prefixed BoringSSL archive built with [`scripts/build_boringssl_android.py`](../../scripts/build_boringssl_android.py) and `embedded_key.h` from [`scripts/generate_akfc_key_header.py`](../../scripts/generate_akfc_key_header.py).
+3. **Phase C — Surgical DEX, Manifest, Resources & Mod UI CSBs (`akaine_build/dex_res.py`):**
+   - Uses `SurgicalDexTool` (`dexlib2`/`smali`/`baksmali` from JADX + `d8.jar`) to touch only the target classes in `classes.dex` and `classes3.dex`, then verifies a normalized Smali round-trip readback.
+   - Rewrites package ID and launcher label directly in binary `AndroidManifest.xml` and `resources.arsc`.
+   - Generates `PackListModMenu.csb` (6th **Mod** sidebar button) and `ModDividerNativeFrame.csb` directly from stock `PackListSidebar.csb`.
+4. **Phase D — Repackaging, 16 KB Alignment & v2+v3 Signing (`akaine_build/builder73.py`):**
+   - Strips upstream v1/source-stamp signature metadata, replaces only declared build outputs, runs `zipalign -P 16 -f 4`, signs with APK Signature Scheme v2+v3 (when `--keystore` is supplied), verifies `zipalign -c -P 16 4`, `apksigner verify`, and stock member integrity, and emits `<output>.receipt.json`.
 
-## r5 bugfix notes
+## Feature & Module Matrix
 
-- **Lagrange (partner ID `45`) skill bypass** (`libcocos2dcpp.so`):
-  - `0x14e1bc8`: `01030054` -> `18000014` (`b #0x14e1c28`, UI gate)
-  - `0x1a049f0`: `41030054` -> `1a000014` (`b #0x1a04a58`, gameplay gate)
-  - Preserves partner level, uncapped, Skill Seal, and `replay_pins` checks.
-- **Anomaly transition crash fix** (`axiumcrisis` -> `grievouslady`, `etherstrike` -> `fractureray`):
-  - Server `DownloadList.add_songs()` in `server/core/download.py` automatically expands requested Anomaly source songs to include their unlocked target charts.
-  - Client `native/official_code73.h` checks `target_song_ready()` via `0x1a3a2bc` in `official_init()` before arming Anomaly Replay if target song files are absent locally.
+| Spec ID | Output / Hook | What it does |
+| --- | --- | --- |
+| `android_identity` | `AndroidManifest.xml`, `resources.arsc`, `classes.dex` | Renames `moe.low.arc` / `Arcaea` to operator `--package` / `--label` (default `akai.arc.lmao` / `Akaine`) |
+| `catalogue_auth` | `catalogue_auth.initializer` (`112B` stub) | Replaces the 64-byte HMAC-SHA256 key that verifies `songs/songlist` and `songs/packlist` inside content bundles (skippable via `--keep-stock-catalogue-key`) |
+| `routes` | `gates/routes_gates.S` + `routes.shared_api` | Redirects login, aggregate, content bundle, and shared API endpoints to operator `--api-url` / `--login-url` |
+| `akfc` | `libakfcloader.so` + `low/moe/AkfcLoader.smali` | Pinned RELRO GOT I/O hooks (`fopen`/`open`/`__open_2`/`stat`) decrypting AKFC-encrypted fan `.aff` charts in memory using prefixed static BoringSSL (`scripts/build_boringssl_android.py`; skippable via `--without-akfc`) |
+| `packs` | `libakaine_packs73.so` + `gates/owned_gates.S` | Replaces fixed-size owned-pack storage with a dynamic store (`DynamicOwnedStore`) removing the 100-pack ceiling |
+| `downloads` | `gates/download_gates.S` + `AkaineBundlePartialCache` | Stabilizes partial content-bundle caching and prevents size/digest download loops |
+| `classic_fixes` | `gates/classic_gates.S` + inline ops | Fixes Aether/Diein/Class4 condition gates, BYD/ETR 4th-slot registry (`byd_registry_gate`), and `sprite_create_overlay_safe` fallback (`img/songselect/append_overlay_backshape.png`) preventing Pack Append null-sprite crashes |
+| `menu_fixes` | `gates/news_gates.S`, `gates/menu_perf_gates.S` | News cap/sorting for dynamic packs, child-order sort stability, and Lagrange (`partner 45`) skill bypass (`0x14e1bc8`, `0x1a049f0`) |
+| `mod` | `libakaine_mod73.so` + `gates/mod_gates.S` + CSBs | Adds the 6th **Mod** category button, swipe/scroll dispatch, and custom divider frame in Pack Select |
+| `replay_skill` | `libakaine_replay73.so` + `gates/replay_gates.S` | Adds the **Anomaly Replay** Settings toggle and guards Anomaly transitions (`official_code73.h`) when target charts are missing |
+| `wav_fmod` | `libakaine_wav73.so` + `libfmodProvider.so` patch | Routes custom `dl_<song>/*.wav` SFX from app cache and falls back to a valid 172-byte silent WAV (`_akaine_silent.wav`) so missing fan-chart WAVs never cause `libfmodProvider` `SIGABRT` |
+| `video_af` | `gates/video_bga_gates.S` + `0x1816c00` | Unlocks April Fools AFF commands (`mov w0, #1`) and enables native Video BGA (`video_1080.mp4` -> `video_720.mp4` -> `video.mp4`) for any song |
+| `perf_120fps` | `libakaine_perf73.so` + `AkainePerf73.smali` | API 30+ 60/120 Hz surface pacing, `clock_nanosleep` 60 Hz pacer, Pack/Song cell viewport culling, VBO orphaning, unplayable-difficulty guard (preserving valid 4th-slot BYD/ETR), and Hard/Nullified 0-HP `TRACK LOST` result race fix |
+| `cli` | `libakaine_cli73.so` + `AkaineCli73.smali` | Optional (`--with-cli`) scene-aware ADB automation bridge for `python -m akaine_cli` |
 
-## r6-perf 120 FPS notes
+## Original stock input
 
-- `android/AkainePerf73.smali`: Syncs Android API 30+ `Surface.setFrameRate(120.0f | 60.0f, FRAME_RATE_COMPATIBILITY_FIXED_SOURCE)` in `onSurfaceCreated` and `setAnimationInterval`, and exposes JNI hooks for `libakaine_perf73.so`.
-- `native/akaine_perf73.cpp`: Preserves `r5` `libcocos2dcpp.so` bit-for-bit; adds orthographic viewport AABB cell culling on `PackSelectionCell` (`64px`), `SongGroupCell` (`48px`/`120px`), and `SongSelectionCell` (`96px`), FNV-1a static bypass for `SongListLayer::visit` (`0x1b77930` -> `Layout::visit` `0xaba3cc`), full-buffer `GL_ARRAY_BUFFER` driver orphaning (`glBufferSubData` -> `glBufferData(..., GL_STREAM_DRAW)`), and `clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME)` 60Hz native frame pacer (`paceCap60`).
-
-## r7 & r8 bugfix notes
-
-- `native/akaine_perf73.cpp` (`mode=production-r8`):
-  - **Song Select stale/overlapping cells:** Removed `SongListLayer::visit` layout-skip cache and `SongGroupCell::visit` container culling while retaining `PackSelectionCell` (`160px`) / `SongSelectionCell` (`180px`) viewport culling, VBO orphaning, and 60Hz/120Hz frame pacing.
-  - **Unplayable / stub difficulty guard:** Fail-closed vtable hooks on difficulty button closure (`0x1ba9358 + 0x30 -> 0x803320`) and `SongSelectScene` delegate thunk (`0x1b74518 + 0x30 -> 0x16a1780`) reject `rating <= 0`, missing, stub (`<48B`), or truncated/corrupt AKFC charts and redirect cleanly to a playable difficulty.
-  - **Hard / Nullified 0-HP `TRACK COMPLETE` fix:** Fail-closed vtable hook on `Result::init` (`0x1bb0cc0 + 0x10 = 0x1bb0cd0 -> 0x96a630`) for Hard-family gauges (`mode == 2` and `6..13`, including Lacrymira (Nullified) `mode == 11`): forces `hp = -1.0f` and `Result + 0xb7 = 1` (`TRACK LOST`) when the song-end miss race leaves `hp <= 0.0f`, and clamps survived fractional `0.0f < hp < 1.0f` to `1.0f` so integer floor health never displays `0 + TRACK COMPLETE`.
-- `native/wave_bridge73.cpp`:
-  - Resolves custom `dl_<song>/<file>.wav` paths dynamically and falls back to a valid 172-byte silent PCM WAV (`_akaine_silent.wav`) on FMOD `createSound` failure so missing arc-FX `.wav` files never trigger `libfmodProvider` `SIGABRT`.
-
-## r9-features notes
-
-- **April Fools AFF syntax unlock** (`libcocos2dcpp.so`):
-  - `0x1816c00`: `mov w0, #1; ret` enables custom April Fools AFF commands (`scenecontrol`, camera/flick/timing extensions) outside the stock date gate.
-- **Native Video BGA support** (`native/r9_video_bga73.S`):
-  - Hooks `0x7a9d40`, `0xa463d8`, and `0xc80008` in `libcocos2dcpp.so` so custom songs shipping a `video_background.mp4` (or per-difficulty video asset) trigger native background video playback cleanly.
-
-## r10-ux & Pack Append guard notes
-
-- `native/akaine_perf73.cpp` (`mode=production-r10`):
-  - **4th-slot BYD/ETR tap UX:** Relaxes the Song Select difficulty button guard to allow `diff < 3` and valid 4th-slot (`BYD`/`ETR`) switching when the song provides a playable chart, while keeping fail-closed rejection for `rating <= 0`, missing, stub (`<48B`), or corrupt charts.
-- `native/r10_byd_ux73.S`:
-  - **`byd_registry_gate`:** Auto-registers songs with `ratingClass == 3 && rating > 0` into the BYD/ETR toggle registry so fan charts and custom BYD/ETR songs expose the difficulty switcher immediately without clicking empty slot space.
-  - **`sprite_create_overlay_safe`:** Hooks `0xc2c044` and `0xd5d658` to guard `Sprite::create` calls for Pack Append overlays and fall back to `img/songselect/append_overlay_backshape.png` when a pack overlay texture is missing in offline/unpurchased states, preventing a `NULL` dereference crash.
+- Package: `moe.low.arc`, version `7.3.1`, `versionCode 1210500` (`arm64-v8a`)
+- [Download the stock ARM64 XAPK on APKPure](https://d.apkpure.net/b/XAPK/moe.low.arc?versionCode=1210500&nc=arm64-v8a&sv=24)
+- Verified by [`akaine_build/android.py`](../../akaine_build/android.py) before any patch phase runs.

@@ -16,25 +16,26 @@
 </p>
 
 <p align="center">
-  <strong><a href="docs/guide/vi/06-build-android-client.md">Chuẩn bị file client</a></strong> ·
-  <a href="docs/guide/vi/README.md">Bắt đầu hướng dẫn</a> ·
+  <strong><a href="docs/guide/vi/06-build-android-client.md">Build client Android 7.3.1</a></strong> ·
+  <a href="docs/guide/vi/README.md">Bắt đầu hướng dẫn server</a> ·
   <a href="https://discord.gg/9BBXhX7DkN">Discord</a>
 </p>
 
-Akaine cung cấp mã nguồn công khai và hướng dẫn cho người mới muốn tự dựng
-game server và chuẩn bị đầu vào cho client Android.
+Akaine là mã nguồn công khai và bộ hướng dẫn từ con số 0 giúp bạn tự dựng private server và **build trọn gói client Android `arm64-v8a` cho Arcaea `7.3.1` (`versionCode 1210500`)** chỉ trong một lệnh. Hướng dẫn bắt đầu từ máy Windows trắng và tài khoản cloud mới—không yêu cầu kinh nghiệm Linux, Cloudflare hay Android NDK trước đó.
+
+Toàn bộ kho mã nguồn này chỉ nhắm đúng **Arcaea `7.3.1` (`1210500`, Android `arm64-v8a`)**. Các bản cũ hoặc mới hơn có layout binary và offset native khác nên không nằm trong phạm vi repo này. Gói game thương mại, nhạc, chart và khóa riêng không bao giờ được lưu trong Git; bạn cung cấp chúng ở máy cục bộ khi build và triển khai.
 
 | Bạn muốn làm gì | Bắt đầu ở đâu |
 | --- | --- |
-| Chuẩn bị client gốc | [Kiểm và gộp XAPK Arcaea 7.3.1 ARM64](docs/guide/vi/06-build-android-client.md) |
-| Tự dựng server | [Hướng dẫn từ máy trắng](docs/guide/vi/) |
-| Xem phần chuyển sang 7.3.1 | [Mã patch native, Android và CLI](patches/arcaea-7.3.1-arm64/). Bản build độc lập 7.3.1 vẫn đang chờ hoàn thiện. |
+| Build APK Android 7.3.1 hoàn chỉnh trong 1 lệnh | [Chương 6: Build, ký và kiểm thử client Android](docs/guide/vi/06-build-android-client.md) |
+| Tự dựng server từ máy trắng | [Bắt đầu hướng dẫn từ đầu](docs/guide/vi/README.md) |
+| Đọc kiến trúc patch native 7.3.1 | [Cây mã patch & kiến trúc Arcaea 7.3.1 ARM64](patches/arcaea-7.3.1-arm64/README.md) |
 
-**Nếu bắt đầu từ số 0, kiểm ba đầu vào trước khi thuê VPS:**
+**Ba đầu vào cần chuẩn bị trước khi thuê VPS:**
 
-1. **Chỉ chuẩn bị client gốc:** tải XAPK ARM64 7.3.1 và làm theo chương client. Kết quả là file `merged.apk` gốc.
-2. **Để self-host:** xin [bộ nội dung 7.3.1 đã chuẩn bị](docs/guide/vi/04-private-resources.md) từ nguồn được phép. Cần manifest, các phần bundle, danh mục và thư mục nhạc tải từng bài.
-3. **Để chơi:** cần APK Akaine 7.3.1 đã áp patch, ký và cấu hình cho hostname của bạn. Repo hiện cung cấp mã patch và công cụ chuẩn bị XAPK; bước tạo APK Akaine hoàn chỉnh chưa có lệnh public.
+1. **Gói client gốc:** file XAPK ARM64 gốc của Arcaea `7.3.1` (`1210500`) (được `python -m akaine_build` tự kiểm tra SHA-256 và gộp).
+2. **Bộ nội dung 7.3.1 để self-host:** [bộ tài nguyên nền 7.3.1](docs/guide/vi/04-private-resources.md) gồm manifest, các phần bundle, songlist/packlist và thư mục nhạc tải từng bài.
+3. **Khóa của riêng bạn (tạo cục bộ, luôn để ngoài Git):** keystore ký APK Android, khóa HMAC danh mục 64 byte (`--generate-catalogue-key`), và tùy chọn cặp khóa RSA-3072 AKFC + thư viện BoringSSL cho fan chart mã hóa.
 
 ## Tính năng
 
@@ -42,103 +43,73 @@ game server và chuẩn bị đầu vào cho client Android.
 
 | Tính năng | Khả năng hỗ trợ |
 | --- | --- |
-| Tài khoản | Đăng ký, đăng nhập, phiên đăng nhập và giới hạn tần suất đăng nhập/đăng ký. |
-| Điểm số và Potential | Gửi/kiểm tra điểm, lịch sử chơi, Potential theo Best 50 và xếp hạng bài. |
-| Bạn bè | Danh sách bạn bè, thêm/xóa bạn và so sánh điểm. |
-| Cloud Sync | Upload/download dữ liệu lưu và chính sách cấp nội dung chung. |
-| World Mode | Bản đồ, thể lực, tiến trình và phần thưởng. |
-| Nhân vật | Sở hữu, cấp độ, thức tỉnh và các kỹ năng được hỗ trợ. |
-| Course Mode | Tiến trình thử thách, kết quả và phần thưởng hoàn thành. |
-| Bài hát và pack | Danh mục mở rộng, sở hữu bài/pack và mở khóa bằng tiền tệ trong game. |
-| Quà và nhiệm vụ | Quà tặng, mã đổi thưởng và nhiệm vụ tân thủ cơ bản. |
-| Phân phối nội dung | Cập nhật bundle trong game, tải từng bài, kiểm tra file tải và chart mã hóa AKFC. |
-| Quản trị | Web admin, API phân quyền, công cụ tài khoản/nội dung và log điểm/Potential. |
-| Discord bot | Tạo/liên kết tài khoản, hồ sơ, lượt chơi gần đây, ảnh B30 và xếp hạng người chơi. |
-
-**Lưu ý hỗ trợ:** Boost World Mode và một số kỹ năng nhân vật có thể khác game
-chính thức. Có mã nguồn phòng chơi/matchmaking Link Play, nhưng cần thiết lập
-riêng và kiểm tra tương thích với client.
+| Tài khoản và bảo mật | Đăng ký, đăng nhập, băm mật khẩu `scrypt` (tự nâng cấp SHA-256 cũ), giới hạn tần suất theo IP, chống CSRF và phiên web admin 8 giờ. |
+| Điểm số và Potential | Gửi/kiểm tra điểm, lịch sử chơi, Potential Best 50 (`ptt_v7`) và bảng xếp hạng bài hát. |
+| Bạn bè và Cloud Sync | Danh sách bạn bè, so sánh điểm, đồng bộ dữ liệu lưu và chính sách mở khóa nội dung chung. |
+| World và Course Mode | Bản đồ, thể lực, tiến trình, nhân vật, cấp độ, thức tỉnh, kỹ năng nhân vật và Course Mode. |
+| Bài hát, pack và nội dung | Danh mục động, sở hữu bài/pack, cập nhật content bundle, tải từng bài, tự mở rộng bài đích Anomaly và chart mã hóa AKFC. |
+| Quản trị và Discord bot | Web admin (tắt mặc định để an toàn), công cụ CLI tạo tài khoản, liên kết Discord, hồ sơ, lượt chơi gần đây và ảnh B30. |
 
 Cài đặt: [game server](docs/guide/vi/05a-install-game-server.md) ·
 [Discord bot](docs/guide/vi/05b-discord-bot.md) ·
 [content bundle](docs/guide/vi/07-build-release-content-bundle.md).
 
-### Client Android
+### Client Android `arm64-v8a` 7.3.1 (`python -m akaine_build build`)
 
 | Tính năng | Khả năng hỗ trợ |
 | --- | --- |
-| Fan chart native | Chơi chart tùy chỉnh bằng engine của game, hỗ trợ chart mã hóa AKFC. |
-| Thư viện Mod | Mục riêng cho nội dung tùy chỉnh và danh mục pack mở rộng. |
-| Chọn bài | Tìm kiếm, chọn độ khó, sắp xếp, phân nhóm và lọc bài. |
-| Nhân vật và kỹ năng | Chọn nhân vật, sử dụng hoặc phong ấn các skill native được hỗ trợ. |
-| Anomaly Replay | Bật/tắt replay cho các cảnh anomaly native được hỗ trợ. |
-| Dịch vụ online | Đăng nhập server riêng và Cloud Sync. |
-| CLI qua ADB | Đọc trạng thái, điều khiển menu/gameplay/hướng dẫn đã nhận diện bằng lệnh, không cần click tọa độ hoặc quét ảnh. |
-| Chẩn đoán | Log sự kiện native, đọc trạng thái và xuất log/ảnh chụp màn hình. |
+| Bộ build 4 pha trong 1 lệnh | Xác minh gói gốc `7.3.1` (`1210500`), vá ELF một lượt có tự kiểm tra hoàn nguyên từng bit, biên dịch song song các `.so` native, vá DEX/AXML/ARSC/CSB, căn lề 16 KB và ký v2+v3. |
+| Tự trỏ domain và khóa danh mục | Trỏ toàn bộ API/login/bundle sang domain HTTPS của bạn (URL gốc tối đa 31 ký tự ASCII) và nhúng khóa HMAC danh mục 64 byte của riêng bạn. |
+| Không giới hạn pack và mục Mod | Kho pack sở hữu động (`libakaine_packs73.so`) bỏ trần 100 pack gốc, kèm tab thứ 6 **Mod** trên sidebar (`libakaine_mod73.so`). |
+| Fan chart native, AKFC và Video BGA | Chơi fan chart native, giải mã `.aff` AKFC (`libakfcloader.so`), định tuyến WAV tùy chỉnh + tự fallback im lặng (`libakaine_wav73.so`), mở khóa cú pháp April Fools AFF và phát Video BGA (`video_1080.mp4`/`video_720.mp4`/`video.mp4`). |
+| 120 FPS và các bản vá gameplay | Điều nhịp 60/120 Hz API 30+, cắt vẽ ngoài khung nhìn, VBO orphaning, sửa lỗi 0-HP trên gauge Hard/Nullified, bảo vệ overlay Pack Append thiếu ảnh, mở skill Lagrange, nút chuyển BYD/ETR ô thứ 4 và công tắc Anomaly Replay. |
+| Semantic CLI qua ADB (tùy chọn) | Cờ `--with-cli` (`libakaine_cli73.so`) đi kèm `python -m akaine_cli` để kiểm thử tự động không cần click tọa độ. |
 
 Sử dụng: [build client](docs/guide/vi/06-build-android-client.md) ·
 [lệnh CLI (tiếng Anh)](docs/guide/06a-semantic-cli.md) ·
 [thêm fan chart native](docs/guide/vi/09-add-fan-chart.md).
 
-**Tương thích:** Fan chart cần đúng định dạng native được hỗ trợ; chưa có runtime
-ArcCreate. CLI chỉ xử lý các bước hướng dẫn đã nhận diện.
-
 ## Bạn sẽ dựng được gì
 
-Sau khi hoàn thành các chương, bạn sẽ có:
+Sau khi hoàn thành hướng dẫn, bạn sẽ có:
 
-- một Linux server chạy trên Amazon Lightsail
-- một tên miền được Cloudflare bảo vệ
-- private-server API truy cập qua HTTPS
-- kho riêng để lưu bundle và file bài hát
-- gói Android gốc 7.3.1 đã được xác minh và gộp từ APKPure
-- Discord bot để quản lý tài khoản và công cụ score
-- quy trình sao lưu và khôi phục
-
-Để đăng nhập từ game, bạn cần APK Akaine 7.3.1 đã build cho đúng hostname server.
+- một Linux server trên Amazon Lightsail chạy sau nginx + HTTPS + Cloudflare
+- kho Cloudflare R2 riêng cho content bundle 7.3.1 và tài nguyên nhạc được bảo vệ
+- file APK **Akaine 7.3.1** đã vá, căn lề 16 KB, ký bằng khóa của bạn và trỏ về domain riêng
+- quy trình build và phát hành content bundle 7.3.1 lặp lại được (`scripts/build_content_bundle.py`)
+- Discord bot tùy chọn cho tài khoản và ảnh B30, cùng lịch backup tự động
 
 ![Tổng quan nền tảng Akaine](docs/images/akaine-platform-overview.svg)
 
 ## Cấu trúc repo
 
-- [Bộ build Android](akaine_build/) và [patch theo phiên bản](patches/) dùng để chuẩn bị file gốc và tham khảo source port. Mã patch dùng chung nằm ở [patches/shared](patches/shared/).
-- [Semantic CLI](akaine_cli/) điều khiển client đã cài.
-- [Server](server/) cung cấp API game. Xem cách cài trong [hướng dẫn](docs/guide/vi/).
+- [akaine_build/](akaine_build/): Công cụ 1 lệnh chuẩn bị gói gốc (`prepare`) và build trọn gói APK 7.3.1 (`build`), xử lý ELF/DEX/AXML/CSB, căn lề 16 KB và ký v2/v3.
+- [patches/arcaea-7.3.1-arm64/](patches/arcaea-7.3.1-arm64/): Cây patch 7.3.1 `arm64-v8a` tự chủ gồm bảng symbol `lock73.json`, 14 file spec tính năng, assembly gate ARM64, module C++ native, Smali và ảnh divider Mod.
+- [akaine_cli/](akaine_cli/): Bộ điều khiển ADB ngữ nghĩa cho các bản build QA bật `--with-cli`.
+- [server/](server/): Game server Arcaea 7.3.1 đã gia cố bảo mật (`waitress` + SQLite + kiểm soát nội dung + công cụ AKFC).
+- [scripts/](scripts/): Bộ build content bundle 7.3.1, công cụ tạo khóa/mã hóa AKFC, script build BoringSSL Android, kiểm tra máy trạm và kiểm tra CI.
+- [cloudflare/protected-assets/](cloudflare/protected-assets/): Cloudflare Worker phát tài nguyên R2 có chữ ký.
+- [server/tools/discord_bot.py](server/tools/discord_bot.py): Discord bot tùy chọn cho liên kết tài khoản, lịch sử chơi và ảnh B30.
 
 ## Bắt đầu hướng dẫn
 
-- [Chuẩn bị XAPK Android](docs/guide/vi/06-build-android-client.md) nếu bạn đã có công cụ và file đầu vào.
-- [Tự dựng server](docs/guide/vi/) nếu bạn bắt đầu từ đầu.
+- [Build ngay APK Android 7.3.1](docs/guide/vi/06-build-android-client.md) nếu bạn đã có server và công cụ build Android.
+- [Đi theo toàn bộ hướng dẫn từ đầu](docs/guide/vi/README.md) nếu bạn mới bắt đầu.
 
 1. [Tìm hiểu hệ thống hoạt động như thế nào](docs/guide/vi/01-architecture.md).
 2. [Tạo cloud server và kết nối tên miền](docs/guide/vi/02-cloud-domain.md).
 3. [Chuẩn bị máy Windows](docs/guide/vi/03-workstation.md).
 4. [Nhận và kiểm tra bộ tài nguyên riêng](docs/guide/vi/04-private-resources.md).
 5. [Cấu hình R2](docs/guide/vi/05-cloudflare-content.md), [cài game server](docs/guide/vi/05a-install-game-server.md), [chạy Discord bot tùy chọn](docs/guide/vi/05b-discord-bot.md) và [thiết lập backup](docs/guide/vi/05c-backup-recovery.md).
-6. [Build, ký và kiểm thử client Android](docs/guide/vi/06-build-android-client.md).
-7. [Phát hành bundle 7.3.1 đã chuẩn bị](docs/guide/vi/07-build-release-content-bundle.md).
+6. [Build, ký và kiểm thử client Android 7.3.1](docs/guide/vi/06-build-android-client.md).
+7. [Build và phát hành content bundle 7.3.1](docs/guide/vi/07-build-release-content-bundle.md).
 8. [Đọc kinh nghiệm và lỗi đã gặp khi xây dựng Akaine](docs/guide/vi/08-lessons-and-failures.md).
 9. [Thêm fan chart và đặt nó vào một pack](docs/guide/vi/09-add-fan-chart.md).
 
-Hãy đọc từ chương một và làm theo đúng thứ tự. Mỗi chương phía sau giả định
-rằng bạn đã hoàn thành các bước kiểm tra của chương trước.
-
-## Tài nguyên riêng
-
-Tải client chưa sửa từ link APKPure trong chương 6. Nhận content catalogue,
-đầu vào AKFC và game content tương ứng qua kênh riêng từ chủ dự án hoặc một
-nguồn được ủy quyền. Bộ tài nguyên riêng có manifest để kiểm tra từng file
-trước khi sử dụng.
-
 ## Ghi công
 
-Akaine ghi công
-[Lost-MSth/Arcaea-server](https://github.com/Lost-MSth/Arcaea-server) như một
-nguồn tham khảo upstream cho phần server.
+Akaine ghi công [Lost-MSth/Arcaea-server](https://github.com/Lost-MSth/Arcaea-server) như một nguồn tham khảo upstream cho phần server.
 
 ## Giấy phép và quyền sở hữu
 
-Những phần mã nguồn thuộc Akaine được phát hành theo giấy phép MIT. Mã nguồn
-của bên thứ ba tiếp tục sử dụng giấy phép gốc của nó. Giấy phép MIT không cấp
-quyền phân phối lại game client thương mại, âm nhạc, chart, artwork hoặc tài
-sản khác thuộc sở hữu của bên thứ ba.
+Những phần mã nguồn thuộc Akaine được phát hành theo giấy phép MIT. Mã nguồn của bên thứ ba tiếp tục sử dụng giấy phép gốc của nó. Giấy phép MIT không cấp quyền phân phối lại game client thương mại, âm nhạc, chart, artwork hoặc tài sản khác thuộc sở hữu của bên thứ ba.

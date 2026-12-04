@@ -19,6 +19,8 @@ from .item import UserItemList
 from .limiter import ArcLimiter
 from .mission import UserMissionList
 from .pack_contract import build_client_pack_list, build_effective_pack_list
+from .password_hash import (hash_password as hash_user_password,
+                            verify_password as verify_user_password)
 from .client_packs import pack_ids_for_dynamic_user
 from .score import Score, rating_ptt_for_app_version
 from .sql import Query, Sql, UserKVTable
@@ -75,8 +77,11 @@ class User:
 
     @property
     def hash_pwd(self) -> str:
-        '''`password`的SHA-256值'''
-        return hashlib.sha256(self.password.encode("utf8")).hexdigest()
+        '''`password`的安全加盐scrypt哈希值'''
+        return hash_user_password(self.password)
+
+    def verify_password(self, stored_hash: str) -> tuple[bool, bool]:
+        return verify_user_password(self.password, stored_hash)
 
 
 class UserRegister(User):
@@ -170,7 +175,7 @@ class UserRegister(User):
         if device_id is not None and not self.limiter_device.hit(device_id):
             raise RateLimit(f'''Too many register attempts of device `{
                             device_id}`''', 124, -213)
-        if ip is not None and ip != '127.0.0.1' and not self.limiter_ip.hit(ip):
+        if ip is not None and not self.limiter_ip.hit(ip):
             raise RateLimit(f'''Too many register attempts of ip `{
                             ip}`''', 124, -213)
         now = int(time.time() * 1000)
@@ -189,8 +194,8 @@ class UserRegister(User):
 
 
 class UserLogin(User):
-    # 密码和token的加密方式为 SHA-256
     limiter = ArcLimiter(Config.GAME_LOGIN_RATE_LIMIT, 'game_login')
+    limiter_ip = ArcLimiter(Config.GAME_LOGIN_IP_RATE_LIMIT, 'game_login_ip')
 
     def __init__(self, c) -> None:
         super().__init__()
@@ -246,6 +251,9 @@ class UserLogin(User):
                 should_delete_num = len(
                     device_list) + 1 - device_list.count(self.device_id) - Config.LOGIN_DEVICE_NUMBER_LIMIT
 
+        if Config.LOGIN_DEVICE_NUMBER_LIMIT == 0:
+            return
+
         if should_delete_num >= 1:  # 删掉多余token
             if not Config.ALLOW_LOGIN_SAME_DEVICE and Config.ALLOW_BAN_MULTIDEVICE_USER_AUTO:  # 自动封号检查
                 self.c.execute(
@@ -268,9 +276,12 @@ class UserLogin(User):
         if ip:
             self.set_ip(ip)
 
-        if not self.limiter.hit(name):
+        if not self.limiter.hit(self.name):
             raise RateLimit(
-                f'Too many login attempts of username `{name}`', 123, -203)
+                f'Too many login attempts of username `{self.name}`', 123, -203)
+        if self.ip and not self.limiter_ip.hit(self.ip):
+            raise RateLimit(
+                f'Too many login attempts from ip `{self.ip}`', 123, -203)
 
         self.c.execute('''select user_id, password, ban_flag from user where name = :name''', {
                        'name': self.name})
@@ -292,12 +303,15 @@ class UserLogin(User):
             raise UserBan(
                 f'The account `{self.user_id}` has been banned.', 106)
 
-        if (not isinstance(self.password, str) or not isinstance(x[1], str)
-                or not hmac.compare_digest(x[1], self.hash_pwd)):
+        valid, needs_rehash = self.verify_password(x[1])
+        if not valid:
             raise NoAccess(f'Wrong password of user `{self.user_id}`', 104)
+        if needs_rehash:
+            self.c.execute('''update user set password = :p where user_id = :u''', {
+                           'p': self.hash_pwd, 'u': self.user_id})
 
         self.token = base64.b64encode(hashlib.sha256(
-            (str(self.user_id) + str(self.now)).encode("utf8") + urandom(8)).digest()).decode()
+            (str(self.user_id) + str(self.now)).encode("utf8") + urandom(32)).digest()).decode()
 
         self.c.execute(
             '''select login_device from login where user_id = :user_id''', {"user_id": self.user_id})
@@ -581,9 +595,9 @@ class UserInfo(User):
         if self.name is None:
             self.select_user()
 
-        if app_version == '7.3.1':
+        if app_version in ('7.1.0', '7.3.1'):
             if not has_request_context() or request.headers.get('AppVersion') != app_version:
-                raise NoAccess('The 7.3.1 account serializer requires its request profile.', status=503)
+                raise NoAccess('The account serializer requires its request profile.', status=503)
             packs = pack_ids_for_dynamic_user(self, request.headers)
         else:
             packs = self.packs if client_pack_projection is None else \
@@ -985,6 +999,10 @@ class UserOnline(UserInfo):
         self.c.execute('''select exists(select * from friend where user_id_me = :x and user_id_other = :y)''',
                        {'x': self.user_id, 'y': friend_id})
         if self.c.fetchone() == (0,):
+            self.c.execute('''select count(*) from friend where user_id_me = :x''',
+                           {'x': self.user_id})
+            if self.c.fetchone()[0] >= Constant.MAX_FRIEND_COUNT:
+                raise FriendError('Friend list is full.', 601)
             self.c.execute('''insert into friend values(:a, :b)''', {
                            'a': self.user_id, 'b': friend_id})
         else:

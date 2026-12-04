@@ -1,0 +1,117 @@
+{
+  "schema_version": 1,
+  "id": "routes",
+  "tier": "A",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "routes.login_site",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s2_fingerprint",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "routes.aggregate_site",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s2_fingerprint",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "routes.bundle_site",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s2_fingerprint",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "routes.native_string_assign",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "plt_stub",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "_ZNSt6__ndk112basic_stringIcNS_11char_traitsIcEENS_9allocatorIcEEE6assignEPKc"
+      }
+    },
+    {
+      "id": "routes.shared_api",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref",
+        "fallbacks": [
+          "s5_plt_rodata"
+        ]
+      }
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [
+    {
+      "id": "routes.gate_login",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "routes.login_site",
+      "link": true,
+      "trampoline_template": "gates/routes_gates.S",
+      "section_name": ".routes_gates",
+      "entry_symbol": "route_login_gate",
+      "extra": {
+        "defsyms": {
+          "native_string_assign": "routes.native_string_assign"
+        }
+      }
+    },
+    {
+      "id": "routes.gate_aggregate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "routes.aggregate_site",
+      "link": true,
+      "trampoline_template": "gates/routes_gates.S",
+      "section_name": ".routes_gates",
+      "entry_symbol": "route_aggregate_gate"
+    },
+    {
+      "id": "routes.gate_bundle",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "routes.bundle_site",
+      "link": true,
+      "trampoline_template": "gates/routes_gates.S",
+      "section_name": ".routes_gates",
+      "entry_symbol": "route_bundle_gate"
+    },
+    {
+      "id": "routes.patch_shared_api",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "xor_blob",
+      "site_symbol": "routes.shared_api",
+      "before_hex": "4d364c763854641402f720ac96b696198cb932c28bde8280cad46122473eeadc2d6bf8249fbeabeda8dc9ab0ee9705e5562a1c677a5d"
+    }
+  ],
+  "pin_windows": []
+}

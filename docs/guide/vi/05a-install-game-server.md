@@ -153,7 +153,16 @@ cd /srv/akaine/repo/server
 sha256sum database/songs/songlist database/song_metadata.json database/client_catalogs/7.3.1/packlist database/bundle/*.json
 ```
 
-Cấu hình mẫu dùng thư mục nhạc trên server cho tải từng bài. Nếu dùng Worker cho nhạc, xem [Cấu hình Cloudflare và R2](05-cloudflare-content.md). Xác minh cấu hình trước khi khởi động.
+Cấu hình mẫu dùng thư mục nhạc trên server cho tải từng bài. Nếu dùng Worker phát nhạc có chữ ký từ R2 (khuyến nghị), xem [Cấu hình Cloudflare và R2](05-cloudflare-content.md) và ghi đúng chuỗi bí mật ký vào `/srv/akaine/repo/server/.asset-signing.env` (được `arcaea-server.service` tự nạp khi khởi chạy):
+
+```bash
+sudo install -o akaine -g akaine -m 0600 /dev/null /srv/akaine/repo/server/.asset-signing.env
+sudo -u akaine nano /srv/akaine/repo/server/.asset-signing.env
+# Add:
+# PROTECTED_ASSET_SIGNING_SECRET=<same-secret-configured-on-your-worker>
+```
+
+Xác minh cấu hình trước khi khởi động.
 
 ```bash
 cd /srv/akaine/repo/server

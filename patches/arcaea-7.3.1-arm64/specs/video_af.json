@@ -1,0 +1,75 @@
+{
+  "schema_version": 1,
+  "id": "video_af",
+  "tier": "B",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "video_af.aprilfools_hook",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    },
+    {
+      "id": "video_af.init_special_hook",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    },
+    {
+      "id": "video_af.load_video_bg_hook",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [
+    {
+      "id": "video_af.op_aprilfools_enable",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "video_af.aprilfools_hook",
+      "before_hex": "95e1c097",
+      "after_hex": "20008052"
+    },
+    {
+      "id": "video_af.gate_init_special",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "video_af.init_special_hook",
+      "link": false,
+      "before_hex": "15cc0736",
+      "trampoline_template": "gates/video_bga_gates.S",
+      "section_name": ".qa_video_bga",
+      "entry_symbol": "init_special_video_gate",
+      "extra": {
+        "defsyms": {
+          "native_string_assign_cstr": "0x1b05d40",
+          "native_song_get_file_path": "0xf43078",
+          "native_operator_delete": "0x1b05b80",
+          "native_fileutils": "0x8c5dd0",
+          "native_video_challenge_create": "0x95dae0",
+          "init_special_ember_cont": "0xa463dc",
+          "init_special_epilogue": "0xa45d58",
+          "load_video_found_cont": "0xc800e4",
+          "load_video_stock_cont": "0xc8000c"
+        }
+      }
+    },
+    {
+      "id": "video_af.gate_load_video_bg",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "video_af.load_video_bg_hook",
+      "link": false,
+      "before_hex": "083940f9",
+      "trampoline_template": "gates/video_bga_gates.S",
+      "section_name": ".qa_video_bga",
+      "entry_symbol": "load_video_bg_path_gate"
+    }
+  ],
+  "pin_windows": []
+}

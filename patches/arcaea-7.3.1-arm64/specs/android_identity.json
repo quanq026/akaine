@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "id": "android_identity",
+  "tier": "A",
+  "depends_on": [],
+  "symbols": [],
+  "mailboxes": [],
+  "patch_ops": [],
+  "pin_windows": [],
+  "extra": {
+    "source_package": "moe.low.arc",
+    "source_label": "Arcaea"
+  }
+}

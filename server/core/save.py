@@ -63,7 +63,8 @@ class SaveData:
             i['r'] = True
         for i in self.unlocklist_data:
             if 'unlock_key' in i:
-                i['complete'] = 999
+                complete = i.get('complete')
+                i['complete'] = max(999, complete) if type(complete) is int else 999
 
         self.finalestate_data = '|'.join(
             ['0', '100'] + [str(x[0]) if i in [64, 65, 66, 71] else str(x[1]) for i, x in enumerate(Constant.FINALE_SWITCH)] + ['1337'])

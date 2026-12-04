@@ -1,0 +1,842 @@
+{
+  "schema_version": 1,
+  "version_label": "7.3.1",
+  "binaries": {
+    "libcocos2dcpp.so": {
+      "stock_sha256": "96aba65cdb0c6a34c9b9777ebb2722cddaf66e1d9e8d60ffca22cb6e3069d782",
+      "gnu_build_id": "040000001400000003000000474e5500831159a0f34cdb35295c9c190968ac75686ed23c",
+      "eh_frame_present": true,
+      "apk_sha256": "c622e705c5818d5773b61ca57bd3ea712e49668e984d38f6ae49003978f6908b"
+    },
+    "libfmodProvider.so": {
+      "stock_sha256": "5172a564eaf1bd75cd1b73522b321b7e244433f3f08a43f2a0ca21bb3d672117",
+      "eh_frame_present": true
+    }
+  },
+  "symbols": {
+    "akfc.got_fopen": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c36640"
+    },
+    "akfc.got_open": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c367c8"
+    },
+    "akfc.got_open_2": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c368c8"
+    },
+    "akfc.got_stat": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c36a10"
+    },
+    "catalogue_auth.consumer": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xfba454"
+    },
+    "catalogue_auth.hmac": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x8ee998"
+    },
+    "catalogue_auth.initializer": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x17bb220"
+    },
+    "classic.aether_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x154230c"
+    },
+    "classic.byd_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xabd5a4"
+    },
+    "classic.class4_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x13b0fd8"
+    },
+    "classic.crash_suppression": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x17364f8"
+    },
+    "classic.diein_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xef2810"
+    },
+    "classic.divine_packed_cell_a": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x997054"
+    },
+    "classic.divine_packed_cell_b": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x997104"
+    },
+    "classic.divine_reveal_index": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x996d00"
+    },
+    "classic.native_aether_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1542310"
+    },
+    "classic.native_byd_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xabd5a8"
+    },
+    "classic.native_class4_cleanup": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x13b1270"
+    },
+    "classic.native_condition_evaluate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x166bbb0"
+    },
+    "classic.native_diein_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xef2814"
+    },
+    "classic.pack_cell_overlay_bl": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xc2c044"
+    },
+    "classic.pack_dialog_overlay_bl": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd5d658"
+    },
+    "cli.category_select": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd0759c"
+    },
+    "cli.director_get": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x7f8224"
+    },
+    "cli.director_type": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1ba39c0"
+    },
+    "cli.game_type": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1bf4d50"
+    },
+    "cli.pack_type": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c00858"
+    },
+    "cli.pin_1": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xacede8"
+    },
+    "cli.pin_5": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x17bf6d4"
+    },
+    "cli.scroll_vtable": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1baabb0"
+    },
+    "cli.settings_scene_type": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c20a20"
+    },
+    "cli.song_scene_type": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b73dd0"
+    },
+    "cli.speed_layer_type": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b65388"
+    },
+    "downloads.digest_read_branch": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa3ca88"
+    },
+    "downloads.native_digest_failure": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x107a4f8"
+    },
+    "downloads.native_fileutils_singleton": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x8c5dd0"
+    },
+    "downloads.native_run_body": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1720160"
+    },
+    "downloads.native_skiphash_dispatch": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x107a42c"
+    },
+    "downloads.run_once_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x172015c"
+    },
+    "downloads.size_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x107a428"
+    },
+    "menu_fixes.child_comparator": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xfd33f4"
+    },
+    "menu_fixes.child_first_caller_return": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xdda460"
+    },
+    "menu_fixes.child_order_sort_fn": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1485f8c"
+    },
+    "menu_fixes.child_second_caller_return": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x12177b0"
+    },
+    "menu_fixes.child_sort_site": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1823068"
+    },
+    "menu_fixes.lagrange_gameplay_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1a049f0"
+    },
+    "menu_fixes.lagrange_ui_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x14e1bc8"
+    },
+    "menu_fixes.native_news_resume": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x9369ec"
+    },
+    "menu_fixes.native_news_sort": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x8040ec"
+    },
+    "menu_fixes.native_persistence_tail": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xf375ac"
+    },
+    "menu_fixes.native_refresh_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xf373d4"
+    },
+    "menu_fixes.news_end_site": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x9369e8"
+    },
+    "menu_fixes.news_manager_global": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c92968"
+    },
+    "menu_fixes.news_manager_slot": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c33348"
+    },
+    "menu_fixes.news_sort_site": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x9369e0"
+    },
+    "menu_fixes.reset_call_return": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xaebf2c"
+    },
+    "menu_fixes.reset_site": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xf373d0"
+    },
+    "menu_fixes.song_group_cell": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c12a68"
+    },
+    "menu_fixes.z_order_getter": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1882e7c"
+    },
+    "mod.add_child": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x12e6870"
+    },
+    "mod.allocate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b05b60"
+    },
+    "mod.click_cmp": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd075d0"
+    },
+    "mod.click_default": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd075ec"
+    },
+    "mod.click_guard": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd075d8"
+    },
+    "mod.click_ordinal": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd07728"
+    },
+    "mod.deallocate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b05b80"
+    },
+    "mod.end_dispatch_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xc511f4"
+    },
+    "mod.find_button": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xeda3bc"
+    },
+    "mod.find_pack": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xde2df4"
+    },
+    "mod.heading_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xfe109c"
+    },
+    "mod.heading_geometry_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xfe2f18"
+    },
+    "mod.heading_vtable": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b5e978"
+    },
+    "mod.include_section8": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x17f4eac"
+    },
+    "mod.layout_loader_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd98a64"
+    },
+    "mod.manager_global": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c92968"
+    },
+    "mod.manager_slot": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c33348"
+    },
+    "mod.native_heading_geometry_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xfe2f1c"
+    },
+    "mod.native_heading_original": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x8a5b70"
+    },
+    "mod.native_load_csb": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x11d8a54"
+    },
+    "mod.native_pack_geometry_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x18dcef8"
+    },
+    "mod.native_scroll_dispatch": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x10b89cc"
+    },
+    "mod.native_select_category": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd0759c"
+    },
+    "mod.native_sidebar_original": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd989f4"
+    },
+    "mod.native_swipe_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x110413c"
+    },
+    "mod.native_swipe_guard_pass": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1104080"
+    },
+    "mod.native_swipe_section_table": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x5b5270"
+    },
+    "mod.native_title_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x121c3cc"
+    },
+    "mod.native_title_store": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x121c3d4"
+    },
+    "mod.node_vtable": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1bf8c28"
+    },
+    "mod.pack_geometry_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x18dcef4"
+    },
+    "mod.rebalance": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x106dcfc"
+    },
+    "mod.register_section": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xf90058"
+    },
+    "mod.scroll_cmp": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x10b89fc"
+    },
+    "mod.scroll_guard": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x10b8a0c"
+    },
+    "mod.scroll_pair": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x10b8a50"
+    },
+    "mod.scroll_vtable": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1baabb0"
+    },
+    "mod.selected_compare": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x17bf920"
+    },
+    "mod.selected_default": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x17bf938"
+    },
+    "mod.selected_guard": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x17bf924"
+    },
+    "mod.set_anchor": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x18d6858"
+    },
+    "mod.set_position": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x89a9cc"
+    },
+    "mod.set_scale": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1703400"
+    },
+    "mod.set_sprite_visible": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa375c4"
+    },
+    "mod.sidebar_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x10a6890"
+    },
+    "mod.sprite_vtable": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1baa378"
+    },
+    "mod.swipe_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x11040f4"
+    },
+    "mod.swipe_guard_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x110407c"
+    },
+    "mod.title_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x121c3c8"
+    },
+    "packs.header_append_string": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xef2a30"
+    },
+    "packs.native_append_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x95a26c"
+    },
+    "packs.native_constructor_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x148e164"
+    },
+    "packs.native_finish_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x95a42c"
+    },
+    "packs.native_header_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x143bc10"
+    },
+    "packs.native_id_member_missing": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1336814"
+    },
+    "packs.native_id_member_owned": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1336ab0"
+    },
+    "packs.native_reserved_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xe8294c"
+    },
+    "packs.native_reset_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x95a214"
+    },
+    "packs.native_song_member_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd94fbc"
+    },
+    "packs.native_string_equal": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x802f90"
+    },
+    "packs.owned_append_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x95a258"
+    },
+    "packs.owned_constructor_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x148e160"
+    },
+    "packs.owned_finish_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x95a428"
+    },
+    "packs.owned_header_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x143bc0c"
+    },
+    "packs.owned_id_member_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x133671c"
+    },
+    "packs.owned_pointer_member_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x14b333c"
+    },
+    "packs.owned_reserved_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xe82948"
+    },
+    "packs.owned_reset_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x95a1fc"
+    },
+    "packs.owned_song_member_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd94e78"
+    },
+    "perf.fn_layout_visit": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xaba3cc"
+    },
+    "perf.fn_song_list_inner_pos": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xfd6c34"
+    },
+    "perf.got_gl_bind_buffer": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c36a90"
+    },
+    "perf.got_gl_buffer_data": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c36b50"
+    },
+    "perf.got_gl_buffer_sub_data": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c36c88"
+    },
+    "perf.got_gl_delete_buffers": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c36ba8"
+    },
+    "perf.vt_display_link_director": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1ba39c0"
+    },
+    "perf.vt_pack_selection_cell": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b7cb30"
+    },
+    "perf.vt_song_group_cell": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c12a68"
+    },
+    "perf.vt_song_list_layer": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b77930"
+    },
+    "perf.vt_song_selection_cell": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b4fcc8"
+    },
+    "replay.axium_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd6badc"
+    },
+    "replay.axium_scope_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd6bad8"
+    },
+    "replay.axium_visuals": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd6bb94"
+    },
+    "replay.dm_song_status": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1a3a2bc"
+    },
+    "replay.ether_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x107dab4"
+    },
+    "replay.ether_scope_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x107dab0"
+    },
+    "replay.find_song": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xc9ccd4"
+    },
+    "replay.game_scene_vtable": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1bf4d50"
+    },
+    "replay.get_bool": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x17ac0dc"
+    },
+    "replay.get_instance": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x119ae6c"
+    },
+    "replay.last_accept_persist_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x8c1784"
+    },
+    "replay.last_accept_player_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x8c1778"
+    },
+    "replay.last_accept_story_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa41c9c"
+    },
+    "replay.last_accept_story_persist_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa41ca8"
+    },
+    "replay.last_reject_progress_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd3af28"
+    },
+    "replay.last_reject_progress_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd3af24"
+    },
+    "replay.last_reject_resume": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd3adcc"
+    },
+    "replay.last_reject_story_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd3add8"
+    },
+    "replay.last_reject_story_persist_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xd3ade4"
+    },
+    "replay.mod_manager_global": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c92968"
+    },
+    "replay.native_intro_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xb69afc"
+    },
+    "replay.native_last_player_persist": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xe69ff8"
+    },
+    "replay.native_last_player_write": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1a02d04"
+    },
+    "replay.native_last_story_persist": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xaf689c"
+    },
+    "replay.native_last_story_write": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1a95b18"
+    },
+    "replay.native_testify_factory_choice": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa45f20"
+    },
+    "replay.native_testify_factory_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa45f04"
+    },
+    "replay.native_testify_supplied_absent": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa45acc"
+    },
+    "replay.native_testify_supplied_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa45d58"
+    },
+    "replay.native_testify_supplied_release": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa45a8c"
+    },
+    "replay.official_factory_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xee17a4"
+    },
+    "replay.official_factory_native": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa45a34"
+    },
+    "replay.official_finish_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x16f7940"
+    },
+    "replay.official_init_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xed5ac0"
+    },
+    "replay.official_update_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xf0265c"
+    },
+    "replay.online_global_got": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c33348"
+    },
+    "replay.pref_desc": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x560918"
+    },
+    "replay.pref_getter_addend": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x10e1e8"
+    },
+    "replay.pref_setter_addend": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x25a918"
+    },
+    "replay.pref_title": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x588ebb"
+    },
+    "replay.pref_two_choice_ui": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x11b7e0c"
+    },
+    "replay.render_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xed5af0"
+    },
+    "replay.render_failed_resume": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xed5af4"
+    },
+    "replay.replay_intro_mark_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xb69af8"
+    },
+    "replay.replay_render_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xed5aec"
+    },
+    "replay.set_bool": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1131468"
+    },
+    "replay.tempest_continue": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xe5ef38"
+    },
+    "replay.tempest_scope_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xe5ef34"
+    },
+    "replay.testify_challenge_vtable": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1bc9fe8"
+    },
+    "replay.testify_factory_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa45f00"
+    },
+    "replay.testify_supplied_gate": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa45ac8"
+    },
+    "replay.user_default": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c2d228"
+    },
+    "routes.aggregate_site": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x15ed47c"
+    },
+    "routes.bundle_site": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1364db4"
+    },
+    "routes.login_site": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x19c1d84"
+    },
+    "routes.native_string_assign": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1b05d40"
+    },
+    "routes.shared_api": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1c4a868"
+    },
+    "video_af.aprilfools_hook": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1816c00"
+    },
+    "video_af.init_special_hook": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xa463d8"
+    },
+    "video_af.load_video_bg_hook": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xc80008"
+    },
+    "wav_fmod.create_sound_got": {
+      "target_binary": "libfmodProvider.so",
+      "va": "0x53690"
+    },
+    "wav_fmod.log_patch_site": {
+      "target_binary": "libfmodProvider.so",
+      "va": "0x3b6e0"
+    },
+    "wav_fmod.span_0": {
+      "target_binary": "libfmodProvider.so",
+      "va": "0x3dc28"
+    },
+    "wav_fmod.span_1": {
+      "target_binary": "libfmodProvider.so",
+      "va": "0x3de48"
+    },
+    "wav_fmod.span_2": {
+      "target_binary": "libfmodProvider.so",
+      "va": "0x3c8a8"
+    },
+    "wav_fmod.span_3": {
+      "target_binary": "libfmodProvider.so",
+      "va": "0x3b2b0"
+    },
+    "wav_fmod.span_4_plt": {
+      "target_binary": "libfmodProvider.so",
+      "va": "0x4b8e0"
+    }
+  }
+}

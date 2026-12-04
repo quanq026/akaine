@@ -1,7 +1,7 @@
-import hashlib
 import time
 from random import Random
 
+from core.password_hash import hash_password as hash_user_password
 from core.sql import Connect
 
 
@@ -248,10 +248,11 @@ def delete_one_redeem(code):
 
 
 def change_userpwd(c, user_id, password):
-    # 修改用户密码
-    hash_pwd = hashlib.sha256(password.encode("utf8")).hexdigest()
+    # 修改用户密码并撤销现有登录会话
+    hash_pwd = hash_user_password(password)
     c.execute('''update user set password =:a where user_id=:b''',
               {'a': hash_pwd, 'b': user_id})
+    c.execute('''delete from login where user_id=:a''', {'a': user_id})
     return
 
 

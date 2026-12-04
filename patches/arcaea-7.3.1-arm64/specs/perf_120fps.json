@@ -1,0 +1,187 @@
+{
+  "schema_version": 1,
+  "id": "perf_120fps",
+  "tier": "C",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "perf.vt_display_link_director",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "DisplayLinkDirector"
+      }
+    },
+    {
+      "id": "perf.vt_pack_selection_cell",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "PackSelectionCell"
+      }
+    },
+    {
+      "id": "perf.vt_song_group_cell",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "SongGroupCell"
+      }
+    },
+    {
+      "id": "perf.vt_song_selection_cell",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "SongSelectionCell"
+      }
+    },
+    {
+      "id": "perf.vt_song_list_layer",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "SongListLayer"
+      }
+    },
+    {
+      "id": "perf.fn_song_list_inner_pos",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "perf.fn_layout_visit",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      },
+      "invariants": {}
+    },
+    {
+      "id": "perf.got_gl_bind_buffer",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "glBindBuffer"
+      },
+      "invariants": {}
+    },
+    {
+      "id": "perf.got_gl_buffer_data",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "glBufferData"
+      },
+      "invariants": {}
+    },
+    {
+      "id": "perf.got_gl_delete_buffers",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "glDeleteBuffers"
+      },
+      "invariants": {}
+    },
+    {
+      "id": "perf.got_gl_buffer_sub_data",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "got_plt",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "glBufferSubData"
+      },
+      "invariants": {}
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [],
+  "pin_windows": [],
+  "native_module": {
+    "name": "libakaine_perf73.so",
+    "stl": "none",
+    "sources": [
+      "native/perf/akaine_perf.cpp"
+    ],
+    "abi_header_out": "generated/perf_abi.h",
+    "pins_header_out": "generated/perf_pins.h",
+    "load_method": "smali",
+    "smali_template": "smali/AkainePerf73.smali",
+    "smali_hooks": [
+      {
+        "phase": "renderer_post_init",
+        "priority": 90,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onSurfaceCreated(Ljavax/microedition/khronos/opengles/GL10;Ljavax/microedition/khronos/egl/EGLConfig;)V",
+        "anchor_pattern": "    invoke-static {p1, p2}, Lorg/cocos2dx/lib/Cocos2dxRenderer;->nativeInit(II)V",
+        "mode": "insert_after_anchor",
+        "invoke": "    invoke-static {}, Lorg/cocos2dx/lib/AkainePerf73;->prepare()V\n\n    sget-wide v0, Lorg/cocos2dx/lib/Cocos2dxRenderer;->sAnimationInterval:J\n\n    invoke-static {v0, v1}, Lorg/cocos2dx/lib/AkainePerf73;->applyFrameRate(J)V"
+      },
+      {
+        "phase": "renderer_setAnimationInterval",
+        "priority": 50,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "setAnimationInterval(F)V",
+        "mode": "perf_set_animation_interval",
+        "invoke": "Lorg/cocos2dx/lib/AkainePerf73;->applyFrameRate(J)V"
+      },
+      {
+        "phase": "renderer_pre_draw",
+        "priority": 50,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onDrawFrame(Ljavax/microedition/khronos/opengles/GL10;)V",
+        "mode": "perf_cap60_draw_frame",
+        "invoke": "Lorg/cocos2dx/lib/AkainePerf73;->paceCap60(J)J"
+      }
+    ],
+    "expected_jni_exports": [
+      "Java_org_cocos2dx_lib_AkainePerf73_prepareNative",
+      "Java_org_cocos2dx_lib_AkainePerf73_paceCap60"
+    ]
+  }
+}

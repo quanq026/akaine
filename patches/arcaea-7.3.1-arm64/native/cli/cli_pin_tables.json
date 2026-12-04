@@ -1,0 +1,510 @@
+{
+  "tables": {
+    "customize_pins73.h": [
+      {
+        "decl": "CliPin",
+        "name": "CUSTOMIZE_PINS",
+        "rows": [
+          [
+            14919128,
+            "customize_pin_0",
+            248
+          ],
+          [
+            25302468,
+            "customize_pin_1",
+            92
+          ],
+          [
+            26932240,
+            "customize_pin_2",
+            100
+          ],
+          [
+            24556860,
+            "customize_pin_3",
+            100
+          ],
+          [
+            12723392,
+            "customize_pin_4",
+            100
+          ],
+          [
+            18925016,
+            "customize_pin_5",
+            2476
+          ],
+          [
+            9922748,
+            "customize_pin_6",
+            2492
+          ],
+          [
+            11540876,
+            "customize_pin_7",
+            4384
+          ],
+          [
+            13263060,
+            "customize_pin_8",
+            4
+          ],
+          [
+            16424772,
+            "customize_pin_9",
+            548
+          ],
+          [
+            11608400,
+            "customize_pin_10",
+            4856
+          ],
+          [
+            19667232,
+            "customize_pin_11",
+            3548
+          ],
+          [
+            14526952,
+            "customize_pin_12",
+            3276
+          ],
+          [
+            16608308,
+            "customize_pin_13",
+            16
+          ]
+        ]
+      }
+    ],
+    "cloudsync_pins.h": [
+      {
+        "decl": "CliPin",
+        "name": "CLOUDSYNC_PINS",
+        "rows": [
+          [
+            25848268,
+            "CLOUDSYNC_PIN_0",
+            316
+          ],
+          [
+            12970604,
+            "CLOUDSYNC_PIN_1",
+            89832
+          ],
+          [
+            21214508,
+            "CLOUDSYNC_PIN_2",
+            3468
+          ],
+          [
+            8878612,
+            "CLOUDSYNC_PIN_3",
+            1352
+          ],
+          [
+            15114232,
+            "CLOUDSYNC_PIN_4",
+            256
+          ],
+          [
+            23583024,
+            "CLOUDSYNC_PIN_5",
+            220
+          ],
+          [
+            10117668,
+            "CLOUDSYNC_PIN_6",
+            1948
+          ],
+          [
+            10186792,
+            "CLOUDSYNC_PIN_7",
+            136
+          ],
+          [
+            27249760,
+            "CLOUDSYNC_PIN_8",
+            156
+          ],
+          [
+            14851012,
+            "CLOUDSYNC_PIN_9",
+            52
+          ],
+          [
+            16838948,
+            "CLOUDSYNC_PIN_10",
+            76
+          ],
+          [
+            28334944,
+            "CLOUDSYNC_PIN_11",
+            16
+          ],
+          [
+            28334976,
+            "CLOUDSYNC_PIN_12",
+            16
+          ],
+          [
+            28335392,
+            "CLOUDSYNC_PIN_13",
+            16
+          ]
+        ]
+      }
+    ],
+    "highfps_pins.h": [
+      {
+        "decl": "HighFpsPin",
+        "name": "HIGHFPS_PINS",
+        "rows": [
+          [
+            18574700,
+            "highfps_pin_0",
+            18944
+          ],
+          [
+            18585340,
+            "highfps_pin_1",
+            8304
+          ],
+          [
+            21154464,
+            "highfps_pin_2",
+            348
+          ],
+          [
+            28120596,
+            "highfps_pin_3",
+            676
+          ],
+          [
+            21158128,
+            "highfps_pin_4",
+            736
+          ],
+          [
+            27536856,
+            "highfps_pin_5",
+            52
+          ],
+          [
+            24332652,
+            "highfps_pin_6",
+            328
+          ],
+          [
+            9815396,
+            "highfps_pin_7",
+            64
+          ],
+          [
+            13192708,
+            "highfps_pin_8",
+            116
+          ],
+          [
+            20150780,
+            "highfps_pin_9",
+            56
+          ],
+          [
+            13624188,
+            "highfps_pin_10",
+            24
+          ],
+          [
+            12810032,
+            "highfps_pin_11",
+            332
+          ],
+          [
+            25220972,
+            "highfps_pin_12",
+            276
+          ],
+          [
+            12926684,
+            "highfps_pin_13",
+            200
+          ]
+        ]
+      }
+    ],
+    "cli_song_pins.h": [
+      {
+        "decl": "CliPin",
+        "name": "CLI_SONG_PINS",
+        "rows": [
+          [
+            10155384,
+            "CLI_SONG_HIGHLIGHT",
+            2836
+          ],
+          [
+            15954828,
+            "CLI_SONG_SORT_GROUP_REVERSE",
+            900
+          ],
+          [
+            24470068,
+            "CLI_SONG_DIFFICULTY_BUTTON_HANDLER",
+            548
+          ],
+          [
+            8401696,
+            "CLI_SONG_DIFFICULTY_CLOSURE",
+            36
+          ],
+          [
+            12171568,
+            "CLI_SONG_SELECTED_PAIR_UPDATE",
+            176
+          ],
+          [
+            25254408,
+            "CLI_SONG_PACK_SELECT_HANDLER",
+            348
+          ],
+          [
+            14560756,
+            "CLI_SONG_PACK_LOOKUP",
+            220
+          ],
+          [
+            15206352,
+            "CLI_SONG_PACK_CLOSE_ANIMATION",
+            192
+          ],
+          [
+            11267756,
+            "CLI_SONG_PACK_CLOSE_RESTORE",
+            1156
+          ],
+          [
+            9225196,
+            "CLI_SONG_SELECTED_LAYER_FACTORY",
+            296
+          ],
+          [
+            17765028,
+            "CLI_SONG_SCENE_SELECTED_LAYER_STORE",
+            17532
+          ],
+          [
+            17771096,
+            "CLI_SONG_SCENE_STATE_ACCESS_DELEGATE_BINDINGS",
+            11464
+          ]
+        ]
+      }
+    ],
+    "cli73_pins.h": [
+      {
+        "decl": "struct { uintptr_t address; const unsigned char* bytes; size_t length; }",
+        "name": "cli73_pins",
+        "rows": [
+          [
+            8356388,
+            "cli_pin_0",
+            88
+          ],
+          [
+            11333096,
+            "cli_pin_1",
+            8
+          ],
+          [
+            13661596,
+            "cli_pin_2",
+            128
+          ],
+          [
+            20336052,
+            "cli_pin_3",
+            4
+          ],
+          [
+            22991996,
+            "cli_pin_4",
+            4
+          ],
+          [
+            24901332,
+            "cli_pin_5",
+            8
+          ],
+          [
+            27008388,
+            "cli_pin_6",
+            4
+          ],
+          [
+            28399296,
+            "cli_pin_7",
+            20
+          ],
+          [
+            28399316,
+            "cli_pin_8",
+            20
+          ],
+          [
+            28399336,
+            "cli_pin_9",
+            20
+          ],
+          [
+            28399356,
+            "cli_pin_10",
+            37
+          ],
+          [
+            28399393,
+            "cli_pin_11",
+            56
+          ],
+          [
+            28399449,
+            "cli_pin_12",
+            51
+          ],
+          [
+            29665384,
+            "cli_pin_13",
+            54
+          ]
+        ]
+      },
+      {
+        "decl": "struct { uintptr_t address; const unsigned char* bytes; size_t size; }",
+        "name": "DOWNLOAD_PINS",
+        "rows": [
+          [
+            23325388,
+            "download_pin_0",
+            156
+          ],
+          [
+            16815640,
+            "download_pin_1",
+            836
+          ],
+          [
+            23383360,
+            "download_pin_2",
+            40
+          ],
+          [
+            19118444,
+            "download_pin_3",
+            8
+          ],
+          [
+            9501056,
+            "download_pin_4",
+            24
+          ]
+        ]
+      },
+      {
+        "decl": "struct { uintptr_t address; const unsigned char* bytes; size_t size; }",
+        "name": "REPLAY_CLI_PINS",
+        "rows": [
+          [
+            28404484,
+            "replay_cli_pin_0",
+            28
+          ],
+          [
+            28404512,
+            "replay_cli_pin_1",
+            20
+          ],
+          [
+            18460268,
+            "replay_cli_pin_2",
+            76
+          ],
+          [
+            24821980,
+            "replay_cli_pin_3",
+            32
+          ]
+        ]
+      }
+    ]
+  },
+  "scalars": {
+    "director_get": 8356388,
+    "director_type": 28981696,
+    "pack_type": 29362264,
+    "scroll_vtable": 29010864,
+    "song_scene_type": 28786128,
+    "game_type": 29314384,
+    "category_select": 13661596,
+    "settings_scene_type": 29493792,
+    "speed_layer_type": 28726152,
+    "rx_size": 28405540,
+    "song_delegate_type": 28787992,
+    "song_selected_thunk": 23730048,
+    "song_highlight": 10155384,
+    "filter_overlay_type": 28974096,
+    "filter_field_type": 29052064,
+    "filter_button_type": 29383472,
+    "filter_tray_type": 28631248,
+    "filter_field_set": 14944336,
+    "filter_field_get": 15427392,
+    "filter_string_assign": 28335424,
+    "filter_string_free": 28334976,
+    "entry_title_type": 28810952,
+    "entry_menu_type": 28899416,
+    "entry_title_continue": 26434636,
+    "entry_music_open": 20098764,
+    "entry_pack_release": 25220972,
+    "download_dialog_type": 28828368,
+    "download_outer_type": 28449944,
+    "download_inner_type": 29522656,
+    "download_continuation_type": 29446056,
+    "download_outer_invoke": 23325388,
+    "download_inner_invoke": 16815640,
+    "download_continuation_invoke": 19118444,
+    "download_refresh_type": 28744736,
+    "download_refresh_invoke": 9501056,
+    "tutorial_base_type": 29409952,
+    "tutorial_progression_type": 28468912,
+    "onboarding_dialog_type": 28828368,
+    "tutorial_listener_type": 29015256,
+    "tutorial_began_type": 28911536,
+    "tutorial_began_invoke": 25068020,
+    "tutorial_dim_began": 8765248,
+    "tutorial_next_type": 28491728,
+    "tutorial_next_invoke": 24202152,
+    "account_side_dialog_type": 28571728,
+    "character_dialog_type": 29082408,
+    "character_aside_type": 29399032,
+    "character_bside_type": 28938912,
+    "character_usercell_type": 28473120,
+    "character_proxy_type": 29330472,
+    "settings_list_view_type": 28457656,
+    "settings_page_view_type": 29073608,
+    "result_scene_type": 29392904,
+    "tutorial_game_layer_type": 29165856,
+    "gameplay_ui_layer_type": 28897520,
+    "replay_mailbox": 30019408,
+    "replay_setter_gate": 28404512,
+    "replay_user_default": 29545000,
+    "replay_get_instance": 18460268,
+    "replay_get_bool": 24821980,
+    "preplay_topbar_type": 29159424,
+    "preplay_skip_outer": 28946632,
+    "preplay_skip_outer_invoke": 9947764,
+    "preplay_skip_inner": 28627744,
+    "preplay_skip_inner_invoke": 13941212,
+    "preplay_skip_play": 25446612
+  },
+  "non_pin_lines": {}
+}

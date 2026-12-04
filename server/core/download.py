@@ -34,12 +34,9 @@ def read_pinned_73_json(path, expected):
 
 # Load metadata JSON if exists
 SONG_METADATA_PATH = os.path.join(os.path.dirname(Constant.SONG_FILE_FOLDER_PATH.rstrip('/\\')), 'song_metadata.json')
-REMOTE70_SONG_METADATA_PATH = os.path.join(
-    os.path.dirname(Constant.SONG_FILE_FOLDER_PATH.rstrip('/\\')),
-    'remote70', 'song_metadata.json')
 song_metadata = {}
 for metadata_path in (() if Config.CLIENT_7_3_ENABLED is True else
-                      (SONG_METADATA_PATH, REMOTE70_SONG_METADATA_PATH)):
+                      (SONG_METADATA_PATH,)):
     if not os.path.isfile(metadata_path):
         continue
     try:

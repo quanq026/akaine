@@ -1,0 +1,831 @@
+{
+  "schema_version": 1,
+  "id": "mod",
+  "tier": "B",
+  "depends_on": [
+    "android_identity",
+    "packs"
+  ],
+  "symbols": [
+    {
+      "id": "mod.sidebar_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.heading_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.layout_loader_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.swipe_guard_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.pack_geometry_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.heading_geometry_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.title_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.end_dispatch_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.swipe_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.click_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.click_default",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.click_ordinal",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.selected_default",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.scroll_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.scroll_pair",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.include_section8",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.click_guard",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.selected_guard",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.scroll_guard",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.selected_compare",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_sidebar_original",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_heading_original",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_pack_geometry_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_heading_geometry_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_title_store",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_title_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_scroll_dispatch",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_swipe_section_table",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "mod.native_select_category",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_swipe_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_load_csb",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.native_swipe_guard_pass",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.manager_slot",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "mod.manager_global",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "mod.find_pack",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.find_button",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.register_section",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.rebalance",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.allocate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "plt_stub",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "_Znwm"
+      }
+    },
+    {
+      "id": "mod.deallocate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "plt_stub",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata",
+        "plt_symbol": "_ZdlPv"
+      }
+    },
+    {
+      "id": "mod.set_anchor",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.set_scale",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.set_position",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.add_child",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.set_sprite_visible",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "mod.scroll_vtable",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "ScrollView"
+      }
+    },
+    {
+      "id": "mod.heading_vtable",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "PackListLayer"
+      }
+    },
+    {
+      "id": "mod.node_vtable",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "Node"
+      }
+    },
+    {
+      "id": "mod.sprite_vtable",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "Sprite"
+      }
+    }
+  ],
+  "mailboxes": [
+    {
+      "id": "mod.mbx",
+      "target_binary": "libcocos2dcpp.so",
+      "size": 32,
+      "align": 16
+    }
+  ],
+  "patch_ops": [
+    {
+      "id": "mod.gate_sidebar",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.sidebar_gate",
+      "link": true,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_sidebar_gate",
+      "binds_mailbox": "mod.mbx",
+      "extra": {
+        "mailbox_symbol": "mod_mailbox",
+        "defsyms": {
+          "native_mod_sidebar_original": "mod.native_sidebar_original",
+          "native_mod_heading_original": "mod.native_heading_original",
+          "native_mod_pack_geometry_continue": "mod.native_pack_geometry_continue",
+          "native_mod_heading_geometry_continue": "mod.native_heading_geometry_continue",
+          "native_mod_title_store": "mod.native_title_store",
+          "native_mod_title_continue": "mod.native_title_continue",
+          "native_mod_scroll_dispatch": "mod.native_scroll_dispatch",
+          "native_mod_swipe_section_table": "mod.native_swipe_section_table",
+          "native_mod_select_category": "mod.native_select_category",
+          "native_mod_swipe_continue": "mod.native_swipe_continue",
+          "native_load_csb": "mod.native_load_csb",
+          "native_swipe_guard_pass": "mod.native_swipe_guard_pass"
+        }
+      }
+    },
+    {
+      "id": "mod.gate_heading",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.heading_gate",
+      "link": true,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_heading_gate"
+    },
+    {
+      "id": "mod.gate_loader",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.layout_loader_gate",
+      "link": true,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_layout_loader_gate"
+    },
+    {
+      "id": "mod.gate_swipe_guard",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.swipe_guard_gate",
+      "link": false,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_swipe_guard_gate"
+    },
+    {
+      "id": "mod.gate_pack_geo",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.pack_geometry_gate",
+      "link": false,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_pack_geometry_gate"
+    },
+    {
+      "id": "mod.gate_heading_geo",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.heading_geometry_gate",
+      "link": false,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_heading_geometry_gate"
+    },
+    {
+      "id": "mod.gate_title",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.title_gate",
+      "link": false,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_title_gate"
+    },
+    {
+      "id": "mod.gate_end_dispatch",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.end_dispatch_gate",
+      "link": false,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_end_dispatch_gate"
+    },
+    {
+      "id": "mod.gate_swipe",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "mod.swipe_gate",
+      "link": false,
+      "trampoline_template": "gates/mod_gates.S",
+      "section_name": ".mod_gates",
+      "entry_symbol": "mod_swipe_gate"
+    },
+    {
+      "id": "mod.op_click_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.click_cmp",
+      "before_hex": "ff120071",
+      "after_hex": "ff160071"
+    },
+    {
+      "id": "mod.op_click_default",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.click_default",
+      "before_hex": "e8031faa",
+      "after_hex": "e8029f9a"
+    },
+    {
+      "id": "mod.op_click_ordinal",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.click_ordinal",
+      "before_hex": "e8031f2a",
+      "after_hex": "e8029f1a"
+    },
+    {
+      "id": "mod.op_selected_default",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.selected_default",
+      "before_hex": "e8031faa",
+      "after_hex": "08019f9a"
+    },
+    {
+      "id": "mod.op_scroll_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.scroll_cmp",
+      "before_hex": "1f110071",
+      "after_hex": "1f150071"
+    },
+    {
+      "id": "mod.op_scroll_pair",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.scroll_pair",
+      "before_hex": "f4031f2af6031f2a",
+      "after_hex": "f4179f1a16019f1a"
+    },
+    {
+      "id": "mod.op_include_sec8",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.include_section8",
+      "before_hex": "bf220071",
+      "after_hex": "bf260071"
+    },
+    {
+      "id": "mod.op_click_guard",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.click_guard",
+      "before_hex": "a8000054",
+      "after_hex": "a2000054"
+    },
+    {
+      "id": "mod.op_selected_guard",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.selected_guard",
+      "before_hex": "a8000054",
+      "after_hex": "a2000054"
+    },
+    {
+      "id": "mod.op_scroll_guard",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.scroll_guard",
+      "before_hex": "28020054",
+      "after_hex": "22020054"
+    },
+    {
+      "id": "mod.op_selected_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "mod.selected_compare",
+      "before_hex": "1f110071",
+      "after_hex": "1f150071"
+    }
+  ],
+  "pin_windows": [],
+  "native_module": {
+    "name": "libakaine_mod73.so",
+    "stl": "static",
+    "sources": [
+      "native/mod/mod_bridge.cpp"
+    ],
+    "abi_header_out": "generated/mod_abi73.h",
+    "pins_header_out": "generated/mod_pins.h",
+    "load_method": "smali",
+    "smali_template": "smali/AkaineMod73.smali",
+    "smali_hooks": [
+      {
+        "phase": "renderer_pre_init",
+        "priority": 20,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onSurfaceCreated(Ljavax/microedition/khronos/opengles/GL10;Ljavax/microedition/khronos/egl/EGLConfig;)V",
+        "anchor_pattern": "    invoke-static {p1, p2}, Lorg/cocos2dx/lib/Cocos2dxRenderer;->nativeInit(II)V",
+        "mode": "insert_before_anchor",
+        "invoke": "    invoke-static {}, Lorg/cocos2dx/lib/AkaineMod73;->prepare()V"
+      }
+    ],
+    "expected_jni_exports": [
+      "Java_org_cocos2dx_lib_AkaineMod73_prepareNative"
+    ]
+  }
+}

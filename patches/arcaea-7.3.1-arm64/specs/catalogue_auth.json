@@ -1,0 +1,89 @@
+{
+  "schema_version": 1,
+  "id": "catalogue_auth",
+  "tier": "A",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "catalogue_auth.initializer",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s4_caller_xref",
+          "s1_ehframe_window"
+        ],
+        "min_similarity": 0.96
+      },
+      "invariants": {
+        "caller_symbol": "catalogue_auth.consumer",
+        "min_fn_bytes": 112
+      }
+    },
+    {
+      "id": "catalogue_auth.consumer",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window"
+        ],
+        "min_similarity": 0.96
+      },
+      "invariants": {}
+    },
+    {
+      "id": "catalogue_auth.hmac",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ],
+        "min_similarity": 0.95
+      },
+      "invariants": {}
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [
+    {
+      "id": "catalogue_auth.install_initializer",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "catalogue_initializer",
+      "site_symbol": "catalogue_auth.initializer",
+      "extra": {
+        "expected_bytes": 112
+      }
+    }
+  ],
+  "pin_windows": [
+    {
+      "id": "CATALOGUE_CONSUMER_INVARIANT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "catalogue_auth.consumer",
+      "rel_start": 0,
+      "length": 64,
+      "pin_mode": "stock_unpatched",
+      "forbid_patch_inside": true
+    },
+    {
+      "id": "CATALOGUE_HMAC_INVARIANT",
+      "target_binary": "libcocos2dcpp.so",
+      "anchor_symbol": "catalogue_auth.hmac",
+      "rel_start": 0,
+      "length": 64,
+      "pin_mode": "stock_unpatched",
+      "forbid_patch_inside": true
+    }
+  ]
+}

@@ -205,7 +205,6 @@ Danh sách công cụ Android hoàn chỉnh là:
 git
 python
 node
-npm
 java
 adb
 zipalign

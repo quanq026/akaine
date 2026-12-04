@@ -1,0 +1,289 @@
+{
+  "schema_version": 1,
+  "id": "classic_fixes",
+  "tier": "B",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "classic.aether_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.diein_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.byd_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.class4_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.divine_reveal_index",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.divine_packed_cell_a",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.divine_packed_cell_b",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.crash_suppression",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.native_condition_evaluate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.native_aether_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.native_diein_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.native_byd_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.native_class4_cleanup",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "classic.pack_cell_overlay_bl",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    },
+    {
+      "id": "classic.pack_dialog_overlay_bl",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [
+    {
+      "id": "classic.gate_aether",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "classic.aether_gate",
+      "link": false,
+      "trampoline_template": "gates/classic_gates.S",
+      "section_name": ".classic_gates",
+      "entry_symbol": "aether_condition_gate",
+      "extra": {
+        "defsyms": {
+          "native_condition_evaluate": "classic.native_condition_evaluate",
+          "native_aether_continue": "classic.native_aether_continue",
+          "native_diein_continue": "classic.native_diein_continue",
+          "native_byd_continue": "classic.native_byd_continue",
+          "native_class4_cleanup": "classic.native_class4_cleanup",
+          "native_sprite_create": "0xba2924",
+          "native_string_assign_cstr": "0x1b05d40",
+          "native_operator_delete": "0x1b05b80"
+        }
+      }
+    },
+    {
+      "id": "classic.gate_diein",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "classic.diein_gate",
+      "link": false,
+      "trampoline_template": "gates/classic_gates.S",
+      "section_name": ".classic_gates",
+      "entry_symbol": "diein_condition_gate"
+    },
+    {
+      "id": "classic.gate_byd",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "classic.byd_gate",
+      "link": false,
+      "trampoline_template": "gates/classic_gates.S",
+      "section_name": ".classic_gates",
+      "entry_symbol": "byd_registry_gate"
+    },
+    {
+      "id": "classic.gate_class4",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "classic.class4_gate",
+      "link": false,
+      "trampoline_template": "gates/classic_gates.S",
+      "section_name": ".classic_gates",
+      "entry_symbol": "class4_predicate_gate"
+    },
+    {
+      "id": "classic.op_divine_reveal",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "classic.divine_reveal_index",
+      "before_hex": "f503002a",
+      "after_hex": "b5008052"
+    },
+    {
+      "id": "classic.op_divine_cell_a",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "classic.divine_packed_cell_a",
+      "before_hex": "2800c0d22a00a052",
+      "after_hex": "e8031faaea031f2a"
+    },
+    {
+      "id": "classic.op_divine_cell_b",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "classic.divine_packed_cell_b",
+      "before_hex": "2800c0d22a00a052",
+      "after_hex": "e8031faaea031f2a"
+    },
+    {
+      "id": "classic.op_crash_suppression",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "classic.crash_suppression",
+      "before_hex": "28004039",
+      "after_hex": "28008052"
+    },
+    {
+      "id": "classic.gate_pack_cell_overlay",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "classic.pack_cell_overlay_bl",
+      "link": true,
+      "before_hex": "38dafd97",
+      "trampoline_template": "gates/classic_gates.S",
+      "section_name": ".classic_gates",
+      "entry_symbol": "sprite_create_overlay_safe"
+    },
+    {
+      "id": "classic.gate_pack_dialog_overlay",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "classic.pack_dialog_overlay_bl",
+      "link": true,
+      "before_hex": "b314f997",
+      "trampoline_template": "gates/classic_gates.S",
+      "section_name": ".classic_gates",
+      "entry_symbol": "sprite_create_overlay_safe"
+    }
+  ],
+  "pin_windows": []
+}

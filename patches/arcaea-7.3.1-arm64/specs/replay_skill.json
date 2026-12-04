@@ -1,0 +1,935 @@
+{
+  "schema_version": 1,
+  "id": "replay_skill",
+  "tier": "B",
+  "depends_on": [
+    "android_identity",
+    "mod"
+  ],
+  "symbols": [
+    {
+      "id": "replay.official_factory_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.official_init_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.official_update_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.official_finish_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.axium_scope_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.ether_scope_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_accept_player_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_accept_persist_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_accept_story_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_accept_story_persist_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_reject_story_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_reject_story_persist_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_reject_progress_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.tempest_scope_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.replay_render_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.replay_intro_mark_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.testify_factory_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.testify_supplied_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.pref_setter_addend",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "replay.pref_getter_addend",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "replay.pref_desc",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "rodata_string",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata"
+      }
+    },
+    {
+      "id": "replay.pref_title",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "rodata_string",
+      "severity": "critical",
+      "locator": {
+        "primary": "s5_plt_rodata"
+      }
+    },
+    {
+      "id": "replay.pref_two_choice_ui",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s2_fingerprint",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.official_factory_native",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.online_global_got",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "replay.axium_visuals",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.axium_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      },
+      "invariants": {
+        "caller_symbol": "replay.axium_scope_gate"
+      }
+    },
+    {
+      "id": "replay.ether_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_last_player_write",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_last_player_persist",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_last_story_write",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_last_story_persist",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_reject_resume",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.last_reject_progress_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.tempest_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.render_failed_resume",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.render_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_intro_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_testify_factory_choice",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_testify_factory_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.testify_challenge_vtable",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "Testify"
+      }
+    },
+    {
+      "id": "replay.native_testify_supplied_release",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_testify_supplied_continue",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.native_testify_supplied_absent",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.user_default",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "UserDefault"
+      }
+    },
+    {
+      "id": "replay.get_instance",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ],
+        "min_similarity": 0.8
+      }
+    },
+    {
+      "id": "replay.get_bool",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s3_rtti_vtable",
+          "s4_caller_xref"
+        ],
+        "slot_offset": "0x0"
+      },
+      "invariants": {
+        "rtti_substring": "N7cocos2d11UserDefaultE"
+      }
+    },
+    {
+      "id": "replay.set_bool",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s3_rtti_vtable",
+          "s4_caller_xref"
+        ],
+        "slot_offset": "0x30"
+      },
+      "invariants": {
+        "rtti_substring": "N7cocos2d11UserDefaultE"
+      }
+    },
+    {
+      "id": "replay.game_scene_vtable",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "GameScene"
+      }
+    },
+    {
+      "id": "replay.mod_manager_global",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "data_global",
+      "severity": "critical",
+      "locator": {
+        "primary": "s4_caller_xref"
+      }
+    },
+    {
+      "id": "replay.find_song",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "replay.dm_song_status",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    }
+  ],
+  "mailboxes": [
+    {
+      "id": "replay.mbx_toggle",
+      "target_binary": "libcocos2dcpp.so",
+      "size": 128,
+      "align": 16
+    }
+  ],
+  "patch_ops": [
+    {
+      "id": "replay.gate_official_factory",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.official_factory_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "official_factory_gate",
+      "binds_mailbox": "replay.mbx_toggle",
+      "extra": {
+        "mailbox_symbol": "toggle_mailbox",
+        "defsyms": {
+          "native_modifier_factory": "replay.official_factory_native",
+          "native_online_global_got": "replay.online_global_got",
+          "native_axium_visuals": "replay.axium_visuals",
+          "native_axium_continue": "replay.axium_continue",
+          "native_ether_continue": "replay.ether_continue",
+          "native_last_player_write": "replay.native_last_player_write",
+          "native_last_player_persist": "replay.native_last_player_persist",
+          "native_last_story_write": "replay.native_last_story_write",
+          "native_last_story_persist": "replay.native_last_story_persist",
+          "native_last_reject_resume": "replay.last_reject_resume",
+          "native_last_reject_progress_continue": "replay.last_reject_progress_continue",
+          "native_tempest_continue": "replay.tempest_continue",
+          "native_render_failed_resume": "replay.render_failed_resume",
+          "native_render_continue": "replay.render_continue",
+          "native_intro_continue": "replay.native_intro_continue",
+          "native_testify_factory_choice": "replay.native_testify_factory_choice",
+          "native_testify_factory_continue": "replay.native_testify_factory_continue",
+          "native_testify_challenge_vtable": "replay.testify_challenge_vtable",
+          "native_testify_supplied_release": "replay.native_testify_supplied_release",
+          "native_testify_supplied_continue": "replay.native_testify_supplied_continue",
+          "native_testify_supplied_absent": "replay.native_testify_supplied_absent"
+        }
+      }
+    },
+    {
+      "id": "replay.gate_official_init",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.official_init_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "official_init_gate"
+    },
+    {
+      "id": "replay.gate_official_update",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.official_update_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "official_update_gate"
+    },
+    {
+      "id": "replay.gate_official_finish",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.official_finish_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "official_finish_gate"
+    },
+    {
+      "id": "replay.gate_axium_scope",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.axium_scope_gate",
+      "link": false,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "axium_scope_gate"
+    },
+    {
+      "id": "replay.gate_ether_scope",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.ether_scope_gate",
+      "link": false,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "ether_scope_gate"
+    },
+    {
+      "id": "replay.gate_last_accept_player",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.last_accept_player_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "last_accept_player_gate"
+    },
+    {
+      "id": "replay.gate_last_accept_persist",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.last_accept_persist_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "last_accept_persist_gate"
+    },
+    {
+      "id": "replay.gate_last_accept_story",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.last_accept_story_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "last_accept_story_gate"
+    },
+    {
+      "id": "replay.gate_last_accept_story_persist",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.last_accept_story_persist_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "last_accept_story_persist_gate"
+    },
+    {
+      "id": "replay.gate_last_reject_story",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.last_reject_story_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "last_reject_story_gate"
+    },
+    {
+      "id": "replay.gate_last_reject_story_persist",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.last_reject_story_persist_gate",
+      "link": true,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "last_reject_story_persist_gate"
+    },
+    {
+      "id": "replay.gate_last_reject_progress",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.last_reject_progress_gate",
+      "link": false,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "last_reject_progress_gate"
+    },
+    {
+      "id": "replay.gate_tempest_scope",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.tempest_scope_gate",
+      "link": false,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "tempest_scope_gate"
+    },
+    {
+      "id": "replay.gate_render",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.replay_render_gate",
+      "link": false,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "replay_render_gate"
+    },
+    {
+      "id": "replay.gate_intro_mark",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.replay_intro_mark_gate",
+      "link": false,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "replay_intro_mark_gate"
+    },
+    {
+      "id": "replay.gate_testify_factory",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.testify_factory_gate",
+      "link": false,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "testify_factory_gate"
+    },
+    {
+      "id": "replay.gate_testify_supplied",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "replay.testify_supplied_gate",
+      "link": false,
+      "trampoline_template": "gates/replay_gates.S",
+      "section_name": ".replay_gates",
+      "entry_symbol": "testify_supplied_gate"
+    },
+    {
+      "id": "replay.op_pref_setter",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "pointer_u64",
+      "site_symbol": "replay.pref_setter_addend",
+      "target_symbol": "replay_setting_setter_gate",
+      "before_hex": "c852850000000000"
+    },
+    {
+      "id": "replay.op_pref_getter",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "pointer_u64",
+      "site_symbol": "replay.pref_getter_addend",
+      "target_symbol": "replay_setting_getter_gate",
+      "before_hex": "c4fd980100000000"
+    },
+    {
+      "id": "replay.op_pref_desc",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "replay.pref_desc",
+      "before_hex": "52656365697665206e6f74696669636174696f6e730a7768656e20696e766974656420746f204c696e6b20506c617900",
+      "after_hex": "5265706c6179204d562c20696e74726f20616e640a616e6f6d616c7920696e20737570706f7274656420736f6e677300"
+    },
+    {
+      "id": "replay.op_pref_title",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "replay.pref_title",
+      "before_hex": "496e76697465204e6f74696669636174696f6e00",
+      "after_hex": "416e6f6d616c79205265706c6179000000000000"
+    },
+    {
+      "id": "replay.op_pref_two_choice_ui",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "replay.pref_two_choice_ui",
+      "before_hex": "c02646f9",
+      "after_hex": "06000014"
+    }
+  ],
+  "pin_windows": [],
+  "native_module": {
+    "name": "libakaine_replay73.so",
+    "stl": "none",
+    "sources": [
+      "native/replay/replay_toggle.cpp"
+    ],
+    "include_dirs": [
+      "native/replay"
+    ],
+    "defines": [
+      "AKAINE_OFFICIAL_REPLAY=1"
+    ],
+    "cflags": [
+      "-fPIC",
+      "-fno-exceptions"
+    ],
+    "abi_header_out": "generated/replay_abi73.h",
+    "pins_header_out": "generated/replay_pins.h",
+    "load_method": "smali",
+    "smali_template": "smali/AkaineReplay73.smali",
+    "smali_hooks": [
+      {
+        "phase": "renderer_post_init",
+        "priority": 30,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onSurfaceCreated(Ljavax/microedition/khronos/opengles/GL10;Ljavax/microedition/khronos/egl/EGLConfig;)V",
+        "anchor_pattern": "    invoke-static {p1, p2}, Lorg/cocos2dx/lib/Cocos2dxRenderer;->nativeInit(II)V",
+        "mode": "insert_after_anchor",
+        "invoke": "    invoke-static {}, Lorg/cocos2dx/lib/AkaineReplay73;->prepare()V"
+      }
+    ],
+    "expected_jni_exports": [
+      "Java_org_cocos2dx_lib_AkaineReplay73_prepareNative"
+    ]
+  }
+}

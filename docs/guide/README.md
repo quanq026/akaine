@@ -53,13 +53,13 @@ content delivery, Cloudflare DNS and the required Windows tools.
 
 ## Part 2: Android client
 
-6. [Prepare the original 7.3.1 Android package](06-build-android-client.md).
+6. [Build, sign and verify the Android 7.3.1 client](06-build-android-client.md).
 
-Chapter 6 prepares the merged stock 7.3.1 APK. Applying the patches and signing an Akaine APK requires a separate build.
+Chapter 6 verifies the stock Arcaea 7.3.1 (`1210500`) ARM64 input, builds the optional AKFC BoringSSL archive, and runs `python -m akaine_build build` to produce a 16 KB-aligned, v2+v3 signed APK pointed at your server.
 
 ## Part 3: Content releases
 
-7. [Publish a prepared 7.3.1 bundle](07-build-release-content-bundle.md).
+7. [Build and release a 7.3.1 content bundle](07-build-release-content-bundle.md).
 
 ## Part 4: lessons from operation
 

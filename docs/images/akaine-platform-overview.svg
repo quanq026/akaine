@@ -62,7 +62,7 @@
     <rect x="0" y="0" width="38" height="58" rx="7" fill="#eef6ff" stroke="#318bd0" stroke-width="2"/>
     <line x1="12" y1="48" x2="26" y2="48" stroke="#318bd0" stroke-width="2" stroke-linecap="round"/>
   </g>
-  <text x="137" y="266" class="card-title">AkaineXD</text>
+  <text x="137" y="266" class="card-title">Akaine 7.3.1</text>
   <text x="137" y="288" class="card-sub">Patched arm64 client</text>
   <text x="84" y="330" class="item">• Login and authentication</text>
   <text x="84" y="356" class="item">• Cloud Sync and player profile</text>

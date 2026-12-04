@@ -24,27 +24,12 @@ jobs:
       - run: python scripts/ci_public_repo_check.py
       - run: python -m compileall -q server scripts akaine_build akaine_cli
       - run: python scripts/test_build_android_client.py
+      - run: python scripts/test_build_content_bundle.py
       - run: python scripts/test_encrypt_akfc_aff.py
       - run: python scripts/test_akfc_source.py
       - run: python scripts/test_vietnamese_guide.py
       - name: Run reproducible server and bot tests
         working-directory: server
-        run: python -m unittest -v tests.test_fresh_install_bundle tests.test_security_defaults tests.test_content_bundle_cache tests.test_bundle_profiles tests.test_client_7_3 tests.test_content_projection_parity tests.test_diein_world_projection tests.test_ptt_v7 tools.test_discord_bot
-
-  b30-web-tool:
-    runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: server/tools/arcaea-toolbelt-aol-b30
-    steps:
-      - uses: actions/checkout@v4
+        run: python -m unittest -v tests.test_fresh_install_bundle tests.test_security_defaults tests.test_content_bundle_cache tests.test_bundle_profiles tests.test_client_7_3 tests.test_content_projection_parity tests.test_diein_world_projection tests.test_external_v1 tests.test_ptt_v7 tools.test_discord_bot tools.test_account_creation_atomic tools.test_content_policy_parity tools.test_login_password_guard
       - name: Test protected asset Worker
-        working-directory: .
         run: node --test cloudflare/protected-assets/worker.test.mjs
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "20"
-          cache: npm
-          cache-dependency-path: server/tools/arcaea-toolbelt-aol-b30/package-lock.json
-      - run: npm ci
-      - run: npm run build

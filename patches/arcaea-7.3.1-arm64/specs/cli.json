@@ -1,0 +1,213 @@
+{
+  "schema_version": 1,
+  "id": "cli",
+  "tier": "C",
+  "depends_on": [
+    "android_identity",
+    "routes",
+    "mod",
+    "replay_skill"
+  ],
+  "symbols": [
+    {
+      "id": "cli.director_get",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window"
+        ]
+      }
+    },
+    {
+      "id": "cli.director_type",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "DisplayLinkDirector"
+      }
+    },
+    {
+      "id": "cli.pack_type",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "PackListLayer"
+      }
+    },
+    {
+      "id": "cli.scroll_vtable",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "ScrollView"
+      }
+    },
+    {
+      "id": "cli.song_scene_type",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "SongSelectScene"
+      }
+    },
+    {
+      "id": "cli.game_type",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "GameScene"
+      }
+    },
+    {
+      "id": "cli.category_select",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window"
+        ]
+      }
+    },
+    {
+      "id": "cli.settings_scene_type",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "Settings"
+      }
+    },
+    {
+      "id": "cli.speed_layer_type",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "vtable",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s3_rtti_vtable"
+      },
+      "invariants": {
+        "rtti_substring": "NoteSpeed"
+      }
+    },
+    {
+      "id": "cli.pin_1",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "cli.pin_5",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "non_critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [],
+  "pin_windows": [],
+  "native_module": {
+    "name": "libakaine_cli73.so",
+    "stl": "none",
+    "sources": [
+      "native/cli/cli_runtime.cpp"
+    ],
+    "include_dirs": [
+      "native/cli",
+      "native/cli/semantic/account",
+      "native/cli/semantic/character",
+      "native/cli/semantic/cloudsync",
+      "native/cli/semantic/controls",
+      "native/cli/semantic/filter",
+      "native/cli/semantic/native",
+      "native/cli/semantic/navigation",
+      "native/cli/semantic/overlays",
+      "native/cli/semantic/play",
+      "native/cli/semantic/play/guide",
+      "native/cli/semantic/result",
+      "native/cli/semantic/settings",
+      "native/cli/semantic/song",
+      "native/cli/semantic/update"
+    ],
+    "defines": [
+      "AKAINE_ACCOUNT_CLI=1",
+      "AKAINE_BUNDLE_CLI=1",
+      "AKAINE_CHARACTER_CLI=1",
+      "AKAINE_CUSTOMIZE_CLI=1",
+      "AKAINE_DOWNLOAD_CLI=1",
+      "AKAINE_ENTRY_CLI=1",
+      "AKAINE_FILTER_CLI=1",
+      "AKAINE_NAVIGATION_CLI=1",
+      "AKAINE_ONBOARDING_CLI=1",
+      "AKAINE_PLAIN_GUIDES=1",
+      "AKAINE_PREPLAY_CLI=1",
+      "AKAINE_REPLAY_CLI=1",
+      "AKAINE_SETTINGS_CLI=1",
+      "AKAINE_SKILL_CLI=1",
+      "AKAINE_SONG_CLI=1",
+      "AKAINE_SYNC_CLI=1"
+    ],
+    "cflags": [
+      "-fPIC",
+      "-fno-exceptions",
+      "-fno-rtti"
+    ],
+    "abi_header_out": "generated/cli_build_config.h",
+    "pins_header_out": "generated/cli73_pins.h",
+    "load_method": "smali",
+    "smali_template": "smali/AkaineCli73.smali",
+    "smali_hooks": [
+      {
+        "phase": "renderer_post_draw",
+        "priority": 40,
+        "upstream_class": "org/cocos2dx/lib/Cocos2dxRenderer",
+        "upstream_method": "onDrawFrame(Ljavax/microedition/khronos/opengles/GL10;)V",
+        "anchor_pattern": "    invoke-static {}, Lorg/cocos2dx/lib/Cocos2dxRenderer;->nativeRender()V",
+        "mode": "insert_after_all_anchors",
+        "invoke": "    invoke-static {}, Lorg/cocos2dx/lib/AkaineCli73;->poll()V"
+      }
+    ],
+    "expected_jni_exports": [
+      "Java_org_cocos2dx_lib_AkaineCli73_pollNative"
+    ]
+  }
+}

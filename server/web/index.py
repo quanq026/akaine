@@ -15,12 +15,17 @@ from core.ptt_v7 import BEST_COUNT
 from core.score import Potential
 from core.sql import Connect
 from core.user import User
-from web.login import login_required
+from web.login import enforce_web_guard, login_required
 
 UPLOAD_FOLDER = 'database'
 ALLOWED_EXTENSIONS = {'db'}
 
 bp = Blueprint('index', __name__, url_prefix='/web')
+
+
+@bp.before_request
+def _guard_index_blueprint():
+    return enforce_web_guard()
 
 
 def is_number(s):

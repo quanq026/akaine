@@ -1,0 +1,140 @@
+{
+  "schema_version": 1,
+  "id": "downloads",
+  "tier": "A",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "downloads.size_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "downloads.run_once_gate",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "downloads.digest_read_branch",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "downloads.native_fileutils_singleton",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "function",
+      "severity": "critical",
+      "locator": {
+        "primary": "s2_fingerprint",
+        "fallbacks": [
+          "s1_ehframe_window",
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "downloads.native_digest_failure",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "downloads.native_skiphash_dispatch",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    },
+    {
+      "id": "downloads.native_run_body",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical",
+      "locator": {
+        "primary": "s1_ehframe_window",
+        "fallbacks": [
+          "s4_caller_xref"
+        ]
+      }
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [
+    {
+      "id": "downloads.gate_size",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "downloads.size_gate",
+      "link": false,
+      "trampoline_template": "gates/download_gates.S",
+      "section_name": ".download_gates",
+      "entry_symbol": "download_success_size_gate",
+      "extra": {
+        "defsyms": {
+          "native_fileutils_singleton": "downloads.native_fileutils_singleton",
+          "native_download_digest_failure": "downloads.native_digest_failure",
+          "native_download_skiphash_dispatch": "downloads.native_skiphash_dispatch",
+          "native_download_run_body": "downloads.native_run_body"
+        }
+      }
+    },
+    {
+      "id": "downloads.gate_run_once",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "va_gap_trampoline_branch",
+      "site_symbol": "downloads.run_once_gate",
+      "link": false,
+      "trampoline_template": "gates/download_gates.S",
+      "section_name": ".download_gates",
+      "entry_symbol": "download_run_once_gate"
+    },
+    {
+      "id": "downloads.digest_read_actual",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "downloads.digest_read_branch",
+      "before_hex": "152440f9",
+      "after_hex": "0e000014"
+    }
+  ],
+  "pin_windows": [],
+  "smali_ops": [
+    {
+      "kind": "bundle_partial_cache"
+    }
+  ]
+}

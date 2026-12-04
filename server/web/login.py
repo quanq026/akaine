@@ -1,31 +1,80 @@
 import functools
-import hashlib
+import hmac
+import secrets
+import time
 
 from core.config_manager import Config
-from flask import (Blueprint, flash, g, redirect, render_template, request,
-                   session, url_for)
+from core.limiter import ArcLimiter
+from flask import (Blueprint, abort, flash, g, redirect, render_template,
+                   request, session, url_for)
 
 bp = Blueprint('login', __name__, url_prefix='/web')
+
+web_login_limiter = ArcLimiter(Config.WEB_LOGIN_RATE_LIMIT, 'web_login')
+_WEB_SESSION_TTL_SECONDS = 8 * 3600
+_MAX_WEB_SESSIONS = 64
+_ACTIVE_WEB_SESSIONS: dict[str, float] = {}
+
+
+def _prune_sessions(now: float) -> None:
+    expired = [sid for sid, exp in _ACTIVE_WEB_SESSIONS.items() if exp <= now]
+    for sid in expired:
+        _ACTIVE_WEB_SESSIONS.pop(sid, None)
+
+
+def get_csrf_token() -> str:
+    token = session.get('_csrf_token')
+    if not isinstance(token, str) or not token:
+        token = secrets.token_urlsafe(32)
+        session['_csrf_token'] = token
+    return token
+
+
+def enforce_web_guard():
+    if not getattr(Config, 'ENABLE_WEB_ADMIN', False):
+        abort(404)
+    if not Config.USERNAME or not Config.PASSWORD or not Config.SECRET_KEY:
+        abort(503)
+    if request.method in ('POST', 'PUT', 'PATCH', 'DELETE') and request.endpoint != 'login.login':
+        expected = session.get('_csrf_token', '')
+        provided = request.form.get('csrf_token') or request.headers.get('X-CSRF-Token', '')
+        if not expected or not provided or not hmac.compare_digest(str(expected), str(provided)):
+            abort(403)
+    return None
+
+
+@bp.before_request
+def _guard_login_blueprint():
+    return enforce_web_guard()
 
 
 @bp.route('/login', methods=('GET', 'POST'))
 def login():
     # 登录
     if request.method == 'POST':
-        username = request.form['username']
-        password = request.form['password']
+        client_ip = request.remote_addr or 'unknown'
+        if not web_login_limiter.hit(client_ip):
+            return 'Too many login attempts.', 429
+        username = request.form.get('username', '')
+        password = request.form.get('password', '')
         error = None
 
-        if username != Config.USERNAME or password != Config.PASSWORD:
+        user_ok = hmac.compare_digest(username.encode('utf-8'), Config.USERNAME.encode('utf-8'))
+        pass_ok = hmac.compare_digest(password.encode('utf-8'), Config.PASSWORD.encode('utf-8'))
+        if not (user_ok and pass_ok):
             error = '错误的用户名或密码 Incorrect username or password.'
 
         if error is None:
+            now = time.time()
+            _prune_sessions(now)
+            while len(_ACTIVE_WEB_SESSIONS) >= _MAX_WEB_SESSIONS:
+                _ACTIVE_WEB_SESSIONS.pop(next(iter(_ACTIVE_WEB_SESSIONS)), None)
+            sid = secrets.token_urlsafe(32)
+            _ACTIVE_WEB_SESSIONS[sid] = now + _WEB_SESSION_TTL_SECONDS
             session.clear()
-            hash_session = username + \
-                hashlib.sha256(password.encode("utf8")).hexdigest()
-            hash_session = hashlib.sha256(
-                hash_session.encode("utf8")).hexdigest()
-            session['user_id'] = hash_session
+            session.permanent = True
+            session['web_sid'] = sid
+            session['_csrf_token'] = secrets.token_urlsafe(32)
             return redirect(url_for('index.index'))
 
         flash(error)
@@ -36,6 +85,9 @@ def login():
 @bp.route('/logout')
 def logout():
     # 登出
+    sid = session.pop('web_sid', None)
+    if isinstance(sid, str):
+        _ACTIVE_WEB_SESSIONS.pop(sid, None)
     session.clear()
     flash('成功登出 Successfully log out.')
     return redirect(url_for('index.index'))
@@ -45,16 +97,13 @@ def login_required(view):
     # 登录验证，写成了修饰器
     @functools.wraps(view)
     def wrapped_view(**kwargs):
-        x = session.get('user_id')
-
-        hash_session = Config.USERNAME + \
-            hashlib.sha256(Config.PASSWORD.encode("utf8")).hexdigest()
-        hash_session = hashlib.sha256(hash_session.encode("utf8")).hexdigest()
-
-        if x != hash_session:
+        now = time.time()
+        _prune_sessions(now)
+        sid = session.get('web_sid')
+        if not isinstance(sid, str) or sid not in _ACTIVE_WEB_SESSIONS:
             return redirect(url_for('login.login'))
 
-        g.user = {'user_id': x, 'username': Config.USERNAME}
+        g.user = {'user_id': sid, 'username': Config.USERNAME}
         return view(**kwargs)
 
     return wrapped_view

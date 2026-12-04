@@ -6,9 +6,11 @@ class Config:
     HOST = '0.0.0.0'
     PORT = 80
 
-    DEPLOY_MODE = 'flask_multithread'
+    DEPLOY_MODE = 'waitress'
     USE_PROXY_FIX = False
     USE_CORS = False
+    ENABLE_WEB_ADMIN = False
+    MAX_CONTENT_LENGTH = 2 * 1024 * 1024
     INSECURE_LOCAL_OAUTH_COMPAT_ENABLED = False
 
     SONG_FILE_HASH_PRE_CALCULATE = True
@@ -145,6 +147,8 @@ class Config:
     SQLITE_DATABASE_DELETED_PATH = './database/arcaea_database_deleted.db'
 
     GAME_LOGIN_RATE_LIMIT = '30/5 minutes'
+    GAME_LOGIN_IP_RATE_LIMIT = '30/5 minutes'
+    WEB_LOGIN_RATE_LIMIT = '10/5 minutes'
     API_LOGIN_RATE_LIMIT = '10/5 minutes'
     GAME_REGISTER_IP_RATE_LIMIT = '10/1 day'
     GAME_REGISTER_DEVICE_RATE_LIMIT = '3/1 day'

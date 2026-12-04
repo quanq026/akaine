@@ -51,13 +51,13 @@ phối content, DNS Cloudflare và đủ công cụ cần thiết trên Windows.
 
 ## Phần 2: Client Android
 
-6. [Chuẩn bị file Android gốc 7.3.1](06-build-android-client.md).
+6. [Build, ký và kiểm thử client Android 7.3.1](06-build-android-client.md).
 
-Chương 6 chuẩn bị APK gốc 7.3.1 đã gộp. Phần apply patch và ký APK Akaine cần quy trình riêng.
+Chương 6 xác minh gói gốc Arcaea 7.3.1 (`1210500`) ARM64, build thư viện BoringSSL AKFC tùy chọn và chạy `python -m akaine_build build` để tạo file APK đã căn lề 16 KB, ký v2+v3 và trỏ về server của bạn.
 
 ## Phần 3: Phát hành nội dung
 
-7. [Đưa bundle 7.3.1 đã chuẩn bị lên R2](07-build-release-content-bundle.md).
+7. [Build và phát hành content bundle 7.3.1](07-build-release-content-bundle.md).
 
 ## Phần 4: kinh nghiệm vận hành
 

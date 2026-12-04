@@ -48,7 +48,6 @@ def main() -> int:
         "git": version("git", "--version"),
         "python": sys.version.split()[0],
         "node": version("node", "--version"),
-        "npm": version("npm", "--version"),
         "java": version("java", "-version"),
         "adb": version("adb", "version"),
         "zipalign": sdk_tool("zipalign"),
