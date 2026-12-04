@@ -37,7 +37,7 @@ def update_user_char(c):
                           'a': j[0], 'b': i[0]})
                 exp = 25000 if i[1] == 30 else 10000
                 c.execute('''insert into user_char_full values(?,?,?,?,?,?,?)''',
-                          (j[0], i[0], i[1], exp, i[2], 0))
+                          (j[0], i[0], i[1], exp, i[2], 0, 0))
 
 
 def get_all_item():

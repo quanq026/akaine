@@ -19,21 +19,47 @@ def run(command: list[str], cwd: Path | None = None) -> str:
     ).stdout
 
 
-def main() -> int:
-    parser = argparse.ArgumentParser()
-    parser.add_argument("--work", type=Path, required=True)
-    parser.add_argument("--output", type=Path, required=True)
-    args = parser.parse_args()
-    ndk = Path(os.environ["ANDROID_NDK_ROOT"]).resolve()
-    host_bin = ndk / "toolchains/llvm/prebuilt/windows-x86_64/bin"
-    objcopy = host_bin / "llvm-objcopy.exe"
-    nm = host_bin / "llvm-nm.exe"
-    toolchain = ndk / "build/cmake/android.toolchain.cmake"
-    for path in (objcopy, nm, toolchain):
-        if not path.is_file():
-            raise FileNotFoundError(path)
+def _find_tool(directory: Path, stem: str) -> Path:
+    for name in (f"{stem}.exe", stem):
+        candidate = directory / name
+        if candidate.is_file():
+            return candidate
+    raise FileNotFoundError(directory / stem)
 
-    work = args.work.resolve()
+
+def resolve_ndk_tools(ndk_arg: Path | None) -> tuple[Path, Path, Path, Path]:
+    raw_ndk = str(ndk_arg) if ndk_arg is not None else os.environ.get("ANDROID_NDK_ROOT", "").strip()
+    if not raw_ndk:
+        raise ValueError("Specify --ndk <android-ndk-root> or set ANDROID_NDK_ROOT")
+    ndk = Path(raw_ndk).resolve()
+    prebuilt_root = ndk / "toolchains/llvm/prebuilt"
+    if not prebuilt_root.is_dir():
+        raise FileNotFoundError(prebuilt_root)
+    host_dirs = [p for p in sorted(prebuilt_root.iterdir()) if p.is_dir() and (p / "bin").is_dir()]
+    if not host_dirs:
+        raise FileNotFoundError(prebuilt_root)
+    host_bin = host_dirs[0] / "bin"
+    objcopy = _find_tool(host_bin, "llvm-objcopy")
+    nm = _find_tool(host_bin, "llvm-nm")
+    toolchain = ndk / "build/cmake/android.toolchain.cmake"
+    if not toolchain.is_file():
+        raise FileNotFoundError(toolchain)
+    return ndk, objcopy, nm, toolchain
+
+
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--ndk", type=Path, help="Android NDK root (defaults to ANDROID_NDK_ROOT)")
+    parser.add_argument("--work", type=Path, help="Working directory for BoringSSL source/build")
+    parser.add_argument("--output", type=Path, required=True, help="Output path for libakfc-crypto.a")
+    return parser.parse_args(argv)
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(argv)
+    ndk, objcopy, nm, toolchain = resolve_ndk_tools(args.ndk)
+
+    work = (args.work if args.work is not None else args.output.resolve().parent / "boringssl-work").resolve()
     source = work / "boringssl"
     build = work / "build-android-arm64-static"
     if not source.exists():
@@ -45,9 +71,9 @@ def main() -> int:
 
     ninja = shutil.which("ninja")
     if not ninja:
-        candidates = sorted(ndk.parents[1].glob("cmake/*/bin/ninja.exe"), reverse=True)
+        candidates = sorted(ndk.parents[1].glob("cmake/*/bin/ninja*"), reverse=True)
         if not candidates:
-            raise FileNotFoundError("ninja.exe; install CMake from Android SDK Tools")
+            raise FileNotFoundError("ninja; install CMake from Android SDK Tools")
         ninja = str(candidates[0])
     run([
         "cmake", "-S", str(source), "-B", str(build), "-G", "Ninja",

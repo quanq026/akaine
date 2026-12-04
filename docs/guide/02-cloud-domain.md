@@ -1,50 +1,33 @@
 # Create the cloud server and connect a domain
 
-In this chapter you will create the cloud accounts, start a Linux server and
-connect it to your domain. When the checks pass, you can reach the server at
-its fixed public IP and resolve `api.your-domain` through Cloudflare.
+English | [Tiếng Việt](vi/02-cloud-domain.md)
+
+Here we set up the cloud accounts, spin up an Ubuntu 24.04 VPS on Lightsail, and wire your domain through Cloudflare. At the end of this chapter, you can SSH into a fixed public IP and resolve `api.your-domain` via Cloudflare.
 
 ![Chapter 02 cloud and domain roadmap](../images/guides/02-cloud-domain-roadmap.svg)
 
 ## Time and cost
 
-Plan for 45 to 90 minutes, plus any account-verification waiting time.
+Budget 45 to 90 minutes, plus any waiting time for account verification.
 
-If you are a new AWS customer, select the Free plan during registration when
-it is available to you. AWS currently gives new customers USD 100 in credits
-at sign-up and allows them to earn up to USD 100 more, with the free plan
-lasting up to six months or until the credits are used. The Lightsail server
-in this guide has a list price of USD 12/month, so the credits can cover the
-initial learning period.
+If you are opening a fresh AWS account, pick the Free plan during sign-up if it is offered. AWS currently gives new accounts USD 100 in starter credits (with up to USD 100 more earnable) valid for up to six months or until spent. The 2 GB Lightsail instance used here lists at USD 12/month, so credits easily cover the initial build and testing phase.
 
-Vietnamese citizens aged 18 to 23 can register one `.id.vn` domain free for two
-years. iNET is one of the participating `.vn` registrars and verifies eligibility
-with eKYC. If you do not qualify, iNET and other registrars often offer cheap
-promotional domains starting around 40,000 VND; always check both the first-year
-and renewal price before buying.
+Vietnamese citizens aged 18–23 can claim one free `.id.vn` domain for two years through participating `.vn` registrars like iNET (requires eKYC). Otherwise, pick a cheap domain around 40,000 VND+, and check the **renewal** price before paying—promo first-year rates jump sharply on some TLDs.
 
-Cloudflare DNS, CDN and SSL are free. R2 Standard includes 10 GB-month of
-storage, one million write operations and ten million read operations each
-month. Extra storage is USD 0.015 per GB-month and Internet egress from R2 is
-free. A small Akaine deployment will commonly stay below USD 1/month for R2.
+Cloudflare DNS, CDN, and SSL are free. R2 Standard includes 10 GB-month of storage, 1M writes, and 10M reads per month with zero egress fees; extra storage is USD 0.015/GB-month. A small Akaine instance usually stays under USD 1/month on R2.
 
-After six months, you can upgrade AWS to paid use, move to another VPS provider,
-or shut the server down. Export your server and database before the AWS free
-plan expires; an expired free-plan account can become inaccessible.
+Before an AWS Free plan expires, export your server config and SQLite database—an expired free-plan account can lock you out.
 
-## You need
+## What you need
 
-- an email address you control;
-- a phone number for account verification;
-- a payment card accepted by AWS and your registrar;
-- a password manager;
-- an AWS account eligible for credits or a payment method for later paid use.
+- an email address you control
+- a phone number for verification
+- a payment card accepted by AWS and your domain registrar
+- a password manager
 
-## How to work through this chapter
+## Working through this chapter
 
-Steps 1 through 8 and step 10 happen in a web browser. Steps 9 and 11 happen
-in Windows PowerShell. Keep a private setup note in your password manager with
-only these non-secret values:
+Steps 1–8 and Step 10 are browser clicks; Steps 9 and 11 run in Windows PowerShell. Keep a small non-secret note in your password manager to avoid retyping hostnames later:
 
 ```text
 MY_DOMAIN=
@@ -53,168 +36,114 @@ LIGHTSAIL_REGION=
 LIGHTSAIL_INSTANCE=akaine-server
 ```
 
-Do not put passwords, recovery codes, the SSH private key or AWS credentials in
-that note. Finish each numbered step before moving to the next one. A page that
-says `Pending`, `Creating` or `Verifying` has not passed its gate yet.
+Do not put passwords, recovery codes, SSH private keys, or AWS keys in that note. Wait for every `Pending`, `Creating`, or `Verifying` banner to finish before moving on.
 
-## Step 1: create and secure the Cloudflare account
+## Step 1: create and lock down Cloudflare
 
-1. Open `dash.cloudflare.com` in your browser.
-2. Select **Sign up**.
-3. Enter the project email address and a unique password.
-4. Verify the email Cloudflare sends you.
-5. In the dashboard, open your profile menu, then **My Profile** →
-   **Authentication**.
-6. Enable two-factor authentication. An authenticator app is preferable to SMS.
-7. Save the recovery codes in your password manager or an offline backup.
+1. Go to `dash.cloudflare.com` and select **Sign up**.
+2. Use your project email and a unique password, then verify your email.
+3. Open your profile menu → **My Profile** → **Authentication**.
+4. Turn on two-factor authentication (prefer an authenticator app over SMS) and store the recovery codes safely.
 
-Do not continue until you can sign out and sign back in using two-factor
-authentication.
+Sign out and back in once with 2FA before continuing.
 
-## Step 2: register the domain
+## Step 2: register your domain
 
-### Free `.id.vn` through iNET
+### Free `.id.vn` through iNET (Vietnam, ages 18–23)
 
-Use this option if you are a Vietnamese citizen aged 18 to 23 and have not already
-claimed the free `.id.vn` offer.
+1. Open iNET OnePortal and choose the free `.id.vn` registration flow.
+2. Sign in or create an iNET account and finish eKYC (ID + face check).
+3. Search for your `.id.vn` name, complete the owner declaration, and wait until the domain shows active.
 
-1. Open iNET OnePortal and choose the free `.id.vn` registration service.
-2. Sign in or create an iNET account.
-3. Complete eKYC using your own identity document and face verification.
-4. Search for the `.id.vn` name you want.
-5. Complete the owner declaration and submit the registration.
-6. Wait for the domain status to become active in iNET.
-
-Each eligible person can receive one free `.id.vn`, so choose the name carefully.
-The current program covers the domain for two years. Before that period ends,
-check the renewal terms or prepare to move to another domain.
+You only get one free `.id.vn` per person for two years, so pick a short name—remember your final `https://api.<domain>/` base URL must stay within 31 ASCII characters for the 7.3.1 Android route slot.
 
 ### Paid domain
 
-If you are not eligible, purchase the least expensive suitable domain from iNET
-or another registrar. Promotional prices can be around 40,000 VND, but the
-renewal price can be different. Avoid choosing a domain only because its first
-year is cheap.
+Buy a short, affordable domain from iNET or another registrar, checking both year-one and renewal pricing.
 
-Write your real domain here before continuing:
+Jot your real domain down in your setup note:
 
 ```text
 MY_DOMAIN=____________________________
 ```
 
-Save the chosen domain in your private setup note. Later chapters use
-`your-domain` and `example.com` as placeholders; neither should appear in a
-real DNS record or APK.
+Never put literal `your-domain` or `example.com` into a real DNS record or APK.
 
 ## Step 3: connect the domain to Cloudflare
 
-1. In the Cloudflare dashboard, open **Websites** and select **Add a domain**.
-2. Enter the domain you registered and choose the Free plan.
-3. Cloudflare scans existing DNS records. Continue to the nameserver page.
-4. Cloudflare shows two assigned nameservers. Keep this page open.
-5. In iNET or your registrar's domain-management page, replace the existing
-   nameservers with the two Cloudflare nameservers.
-6. Return to Cloudflare and select **Check nameservers now**.
+1. In Cloudflare, go to **Websites** → **Add a domain**.
+2. Enter your domain and select the **Free** plan.
+3. Continue past the DNS scan to the assigned nameserver screen and leave that tab open.
+4. At iNET or your registrar, replace the existing nameservers with the two Cloudflare nameservers.
+5. Back in Cloudflare, click **Check nameservers now**.
 
-If DNSSEC is already enabled at the registrar, disable it before changing
-nameservers. Enable DNSSEC again in Cloudflare only after the zone is active.
+If DNSSEC was already on at the registrar, turn it off before swapping nameservers; you can turn it back on in Cloudflare once the zone is active.
 
-### Check the nameserver change
+### Verify nameserver activation
 
-Open the domain in Cloudflare. The Overview page must say **Active**, not
-“Pending nameserver update”. Do not create production records while the zone is
-pending.
+Check the domain's **Overview** page in Cloudflare. Wait until it says **Active** (not "Pending nameserver update") before adding records.
 
-## Step 4: create and secure the AWS account
+## Step 4: create and lock down AWS
 
-1. Open `aws.amazon.com` and select **Create an AWS Account**.
-2. Complete email verification, contact information, payment verification and
-   phone verification.
-3. Choose the AWS Free plan if it is offered and you are using the six-month
-   credit period. Choose the paid plan only if you need services unavailable on
-   the free plan or want the server to continue after the free period.
-4. Sign in to the AWS Management Console as the account owner.
-5. Open the account menu → **Security credentials**.
-6. Enable MFA for the root user and store the recovery information safely.
-7. Open **Billing and Cost Management** and confirm the credit balance and its
-   expiration date.
-8. If you chose the paid plan, open **Budgets** → **Create budget** and create a
-   USD 20 monthly budget with email alerts at 50%, 80% and 100%.
+1. Go to `aws.amazon.com` → **Create an AWS Account** and finish email, card, and phone verification.
+2. Pick the **Free** plan if offered for the 6-month credit period, or **Paid** if you already want uninterrupted billing.
+3. Sign in to the AWS Console, open your account menu → **Security credentials**, and enable **MFA** on the root user.
+4. Open **Billing and Cost Management** to check your credit balance and expiry date.
+5. On a paid account, open **Budgets** → **Create budget** and add a USD 20/month alert at 50%, 80%, and 100%.
 
-Never create an access key for the AWS root user. Browser administration and
-automation credentials will be handled separately.
+Never create an access key for the AWS root user.
 
 ## Step 5: create the Lightsail server
 
-1. In the AWS Console search bar, enter `Lightsail` and open it.
-2. Select **Create instance**.
-3. Under **Instance location**, choose the region nearest most players. For a
-   Vietnam/Southeast Asia audience, choose **Singapore**.
-4. Select **Linux/Unix**.
-5. Select **OS Only**, then choose **Ubuntu 24.04 LTS**.
-6. Under the instance plan, select the Linux plan with:
-   - public IPv4;
-   - 2 GB RAM;
-   - 2 vCPUs;
-   - 60 GB SSD;
-   - USD 12/month at the time this guide was written.
-7. Enter `akaine-server` as the instance name.
-8. Select **Create instance**.
+1. Search `Lightsail` in the AWS Console and open it.
+2. Click **Create instance**.
+3. Under **Instance location**, pick the region closest to your players (**Singapore** for Vietnam / SEA).
+4. Pick **Linux/Unix** → **OS Only** → **Ubuntu 24.04 LTS**.
+5. Pick the 2 GB plan:
+   - public IPv4
+   - 2 GB RAM, 2 vCPUs, 60 GB SSD
+   - USD 12/month list price
+6. Set the instance name to `akaine-server` and click **Create instance**.
 
-Wait until the instance status becomes **Running**.
+Wait until the status turns **Running**, then open the instance once to double-check that the blueprint is **Ubuntu 24.04 LTS** in your chosen region. If you picked the wrong image, delete and recreate it now while it is empty.
 
-Open the instance once and confirm its blueprint says Ubuntu 24.04 LTS and its
-region is the one you selected. If either is wrong, replace the new empty
-instance now rather than adapting every later command to an unintended image.
+## Step 6: attach a static IP
 
-## Step 6: create a fixed IP address
+A default Lightsail IPv4 can change across stop/start cycles. Give it a fixed address:
 
-The default public IPv4 can change after a stop/start. DNS must point to an
-address that stays the same.
-
-1. In Lightsail, open **Networking** from the left menu.
-2. Select **Create static IP**.
-3. Choose the same Singapore region.
-4. Attach it to `akaine-server`.
-5. Name it `akaine-server-ip` and select **Create**.
-6. Copy the IPv4 address into your password manager or setup notes.
+1. In Lightsail, open **Networking** → **Create static IP**.
+2. Pick the same region (Singapore), attach it to `akaine-server`, name it `akaine-server-ip`, and click **Create**.
+3. Save the IPv4 address in your setup note:
 
 ```text
 SERVER_IP=____________________________
 ```
 
-Record the address exactly as four decimal numbers separated by dots. The
-static IP page must show that it is attached to `akaine-server`; an unattached
-static IP does not protect the instance address from changing.
+Verify the static IP page shows it attached to `akaine-server`.
 
-## Step 7: download your SSH key
+## Step 7: download the SSH key
 
 1. In Lightsail, open **Account** → **SSH keys**.
-2. Under the Singapore region, download the default private key.
-3. Move the downloaded `.pem` file to a private folder of your choice.
-4. Never upload this file to GitHub, Discord or cloud storage without strong
-   encryption.
+2. Download the default private key for your region (Singapore).
+3. Move the `.pem` file into a private folder on your PC. Never upload it to GitHub, Discord, or unencrypted cloud drives.
 
 ## Step 8: configure the Lightsail firewall
 
-Open `akaine-server` → **Networking** → **IPv4 Firewall**. Remove broad SSH
-access and create these rules:
+Open `akaine-server` → **Networking** → **IPv4 Firewall**. Restrict SSH to your own IP instead of `0.0.0.0/0`:
 
 | Purpose | Protocol | Port | Allowed source |
 | --- | --- | --- | --- |
-| SSH administration | TCP | 22 | Your current public IPv4 followed by `/32` |
-| Web redirect | TCP | 80 | All IPv4 addresses |
+| SSH admin | TCP | 22 | Your current public IPv4 + `/32` |
+| HTTP redirect | TCP | 80 | All IPv4 addresses |
 | HTTPS API | TCP | 443 | All IPv4 addresses |
-| Link Play | UDP | 10900 | All IPv4 addresses, only if you enable Link Play |
-| Link Play | TCP | 10901 | All IPv4 addresses, only if you enable Link Play |
+| Link Play (optional legacy multiplayer) | UDP | 10900 | All IPv4 addresses (skip unless running Link Play) |
+| Link Play (optional legacy multiplayer) | TCP | 10901 | All IPv4 addresses (skip unless running Link Play) |
 
-To find your current public IPv4, search `what is my IP` in your browser. If it
-shows `203.0.113.10`, enter `203.0.113.10/32`. When your home IP changes, update
-this rule before attempting SSH again.
+Search `what is my IP` to grab your current IPv4 (for example `203.0.113.10` → enter `203.0.113.10/32`). Standard 7.3.1 single-player setups do not need ports `10900` or `10901`. When your home IP rotates, update the port 22 rule instead of opening SSH to the whole Internet.
 
 ## Step 9: test SSH from Windows
 
-Open PowerShell. The commands ask for the key and static IP:
+Open PowerShell and connect using the `.pem` key and static IP:
 
 ```powershell
 $sshKey = Get-Item (Read-Host "Full path to the downloaded SSH private key")
@@ -227,45 +156,28 @@ if ($serverIp -notmatch '^(?:\d{1,3}\.){3}\d{1,3}$') {
 ssh -i $sshKey.FullName "ubuntu@$serverIp"
 ```
 
-`Get-Item` checks that the key file exists. `$serverIp` keeps the address in
-the current PowerShell window, and the simple format check catches a hostname,
-URL or blank input before SSH runs. `-i` tells SSH which private key proves
-that you are allowed to administer this instance.
-
-The first connection asks whether you trust the server fingerprint. Confirm
-only if the IP is the static IP you just created. A successful connection ends
-at a prompt similar to:
+Accept the host fingerprint prompt only if the IP matches your new static IP. Once you land on a prompt like:
 
 ```text
 ubuntu@ip-172-xx-xx-xx:~$
 ```
 
-Type `exit` to return to Windows.
+type `exit` to return to Windows. If SSH times out, check your port 22 `/32` firewall rule first.
 
-If the connection times out, check that the SSH firewall rule contains your
-current public IP. Do not solve the problem by opening port 22 to the entire
-Internet.
+## Step 10: create the initial DNS records
 
-## Step 10: create the first DNS records
-
-Return to Cloudflare and open your domain → **DNS** → **Records**. Create:
+In Cloudflare, open your domain → **DNS** → **Records** and add:
 
 | Type | Name | Content | Proxy status | TTL |
 | --- | --- | --- | --- | --- |
 | A | `api` | your Lightsail static IP | DNS only | Auto |
-| A | `link` | your Lightsail static IP | DNS only | Auto |
+| A | `link` | your Lightsail static IP | DNS only (optional; only needed for Link Play) | Auto |
 
-Leave both records DNS-only for now. The grey cloud means Cloudflare publishes
-the DNS answer but does not proxy traffic. `link` will remain DNS-only because
-Link Play uses TCP/UDP ports that the normal HTTPS proxy does not carry. The
-server-install chapter will turn `api` orange after HTTPS is configured.
-
-Do not create `assets` yet. It will be attached directly to an R2 bucket after
-the resource kit is prepared.
+Leave `api` on **DNS only** (grey cloud) for now so Certbot/nginx can issue HTTPS cleanly in Chapter 5a; we flip `api` to **Proxied** (orange cloud) right after TLS is working. Leave `link` as **DNS only** if you keep it, because Cloudflare's HTTP proxy cannot carry raw TCP/UDP Link Play ports. Do not add `assets` yet—Chapter 5 wires it directly as an R2 Custom Domain.
 
 ## Step 11: verify DNS from Windows
 
-Close and reopen PowerShell. Enter the real domain and static IP when asked:
+Open a fresh PowerShell window and check directly against `1.1.1.1` (bypassing stale local DNS cache). If you skipped the optional `link` record, only check `api`:
 
 ```powershell
 $domain = Read-Host "Your registered domain without https://"
@@ -285,36 +197,24 @@ $apiAnswer
 $linkAnswer
 ```
 
-Both commands should show the Lightsail static IP. DNS changes often appear in
-minutes, but cached records can take longer.
-
-The commands query Cloudflare's `1.1.1.1` resolver instead of trusting a stale
-answer cached by Windows or the router. The two `if` blocks are stop gates. If
-one fails, inspect that exact DNS record and wait for propagation; do not create
-duplicate records as a retry.
+Both lookups should return your Lightsail static IP. If a record is not visible yet, wait a few minutes and check the existing entry—do not create duplicate `A` records.
 
 ## Check your work
 
-- Cloudflare shows the domain as Active.
-- AWS MFA and Cloudflare two-factor authentication are enabled.
-- The AWS credit balance/expiration is recorded, or a USD 20 paid-plan budget
-  alert exists.
-- `akaine-server` is Running in Singapore on the 2 GB plan.
-- A static IPv4 is attached.
-- SSH succeeds only from your allowed IP.
-- `api.your-domain` and `link.your-domain` resolve to the static IP.
+- Cloudflare shows the zone as **Active**.
+- AWS root MFA and Cloudflare 2FA are enabled.
+- Credit balance/expiry is noted (or a USD 20 paid budget alert is active).
+- `akaine-server` is **Running** on Ubuntu 24.04 LTS (2 GB) with an attached static IPv4.
+- SSH works from your `/32` IP only.
+- `api.your-domain` resolves to the static IP.
 
-## Remove the cloud setup
+## Tearing down the cloud setup
 
-If you stop here and do not want ongoing server charges:
+If you decide to stop here without ongoing charges:
 
 1. Delete the Lightsail instance.
-2. Delete the static IP after the instance is gone.
-3. Remove the `api` and `link` DNS records.
-4. Cancel or disable domain auto-renewal if you no longer want the domain.
+2. Delete the static IP under **Networking** (deleting the instance does not always free a reserved static IP or snapshot).
+3. Delete the DNS records in Cloudflare.
+4. Disable auto-renewal on the domain if you do not want to keep it.
 
-Deleting only the instance does not automatically remove every attached or
-reserved resource. Check the Lightsail Networking and Snapshots pages before
-considering cleanup complete.
-
-Next: [Prepare your Windows computer](03-workstation.md).
+Next: [Prepare your Windows workstation](03-workstation.md).

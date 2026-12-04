@@ -2,21 +2,15 @@
 
 [English](../05c-backup-recovery.md) | Tiếng Việt
 
-Dùng chương này sau khi game server đã chạy. Nó bảo vệ player data và cấu hình cần để
-khởi động lại cùng release. Command dùng layout `/srv/akaine/repo/server` từ chương 5a.
+Nên làm bước này ngay sau khi server chạy ổn. Một bản backup sạch giúp bảo vệ database người chơi và file config riêng trước mọi đợt nâng cấp, đẩy content hay đổi schema. Các lệnh bên dưới dùng đúng cấu trúc `/srv/akaine/repo/server` từ Chương 5a.
 
-## Backup chứa gì
+## Bản backup chứa những gì
 
-Archive chứa thư mục `database/` của server, private `config.py`, environment file
-chứa signing secret và bot environment file nếu có. Nó không chứa Git source, APK hoặc
-R2 object. Ghi Git commit cùng bundle alias bên cạnh archive. Giữ một bản R2 content
-hoặc private resource kit đã xác minh để khôi phục CDN object.
-Đặt `/srv/akaine/backups` trên private storage và theo dõi dung lượng; mỗi archive chứa
-đầy đủ database và catalogue file.
+File nén bao gồm thư mục `database/`, `config.py`, `.asset-signing.env` và `.lygus.env` (nếu có). Nó không chứa source Git, APK hay object trên R2—hãy ghi chú lại Git commit và version bundle đang chạy kèm file backup, đồng thời giữ riêng bản sao bộ tài nguyên R2. Theo dõi dung lượng `/srv/akaine/backups` vì mỗi file chứa trọn bộ `database/`.
 
-## Tạo local archive nhất quán
+## Tạo bản sao lưu nhất quán
 
-Trong Linux SSH terminal, dừng process ghi dữ liệu khi copy SQLite database:
+Dừng ngắn cả hai service trước khi nén để SQLite không bao giờ bị copy giữa chừng lúc đang ghi:
 
 ```bash
 set -e
@@ -41,18 +35,16 @@ curl --fail --silent --show-error http://127.0.0.1:18080/
 printf 'Backup: %s\n' "$backup"
 ```
 
-HTTP check cuối phải trả `Hello World!`. Ghi archive path, SHA-256 và Git commit. Nếu
-`tar` lỗi, giữ service ở trạng thái dừng cho tới khi hiểu database file còn nguyên hay
-không; không gọi partial archive là backup.
+Kiểm tra `curl` cuối trả `Hello World!` rồi lưu lại đường dẫn file, SHA-256 và Git commit. Nếu `tar` báo lỗi, cứ để service dừng cho tới khi kiểm tra xong độ nguyên vẹn của DB—đừng coi file nén dở dang là backup hợp lệ.
 
-Copy archive ra khỏi server. Bản copy tạm sau chỉ SSH user của bạn đọc được:
+Tạo bản copy tạm chỉ cho `ubuntu` đọc để kéo về máy cá nhân:
 
 ```bash
 sudo install -d -o ubuntu -g ubuntu -m 0700 /home/ubuntu/akaine-intake
 sudo install -o ubuntu -g ubuntu -m 0600 "$backup" "/home/ubuntu/akaine-intake/$(basename "$backup")"
 ```
 
-Trong Windows PowerShell, dùng private folder đã chọn ở chương 3:
+Kéo về thư mục private trên Windows rồi đối chiếu SHA-256 với kết quả trên Linux:
 
 ```powershell
 $sshKey = Get-Item (Read-Host "Full path to the Lightsail SSH private key")
@@ -66,14 +58,11 @@ if ($LASTEXITCODE -ne 0) { throw "Off-server backup transfer failed." }
 Get-FileHash -Algorithm SHA256 $localBackup
 ```
 
-So sánh đầy đủ hash với output Linux. Giữ archive trên private disk hoặc dịch vụ backup
-được mã hóa. Nó chứa player data và secret.
+Cất file backup trên ổ đĩa riêng hoặc kho lưu trữ đã mã hóa—trong đó có cả dữ liệu người chơi lẫn secret của server.
 
-## Khôi phục sau thay đổi lỗi
+## Khôi phục từ bản backup đã xác minh
 
-Restore thay database và private configuration hiện tại. Dùng backup do chính bạn tạo,
-kiểm tra SHA-256 và giữ bản copy riêng của trạng thái hiện tại trước khi restore. Trong
-Linux terminal, đặt đúng archive path đã xác minh:
+Thao tác restore sẽ ghi đè database và file config hiện tại, vì vậy hãy sao lưu trạng thái hiện hành trước và kiểm tra từng entry bên trong file tar trước khi giải nén:
 
 ```bash
 read -r -p 'Full path to the verified backup archive: ' backup
@@ -109,8 +98,7 @@ print('Backup entries verified')
 PY
 ```
 
-Chỉ tiếp tục nếu thấy `Backup entries verified`. Lệnh kiểm tra mọi entry, kể cả loại
-file và path, trước khi ghi đè dữ liệu. Sau đó dừng hai service và restore:
+Chỉ đi tiếp khi thấy `Backup entries verified`. Sau đó dừng service, giải nén, đặt lại owner/permission, chạy `PRAGMA quick_check` trên SQLite rồi khởi động lại:
 
 ```bash
 set -e
@@ -140,8 +128,6 @@ if [ -f /srv/akaine/repo/server/.lygus.env ]; then sudo systemctl start lygus-bo
 curl --fail --silent --show-error http://127.0.0.1:18080/
 ```
 
-SQLite check phải báo `ok`, HTTP check trả `Hello World!`. Archive không thể sửa R2
-object bị thiếu. Hãy khôi phục chúng từ resource kit đã xác minh hoặc bucket backup
-khác, rồi lặp lại CDN check ở chương 5.
+Tất cả file `.db` phải báo `ok` và localhost trả `Hello World!`. Nếu mất cả object trên R2, upload lại từ bộ tài nguyên đã xác minh và chạy lại các bước kiểm tra CDN ở Chương 5.
 
 Tiếp theo: [Build client Android](06-build-android-client.md).

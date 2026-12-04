@@ -1,76 +1,65 @@
-# Thiết lập Akaine từ đầu
+# Dựng Akaine từ đầu
 
 [English](../README.md) | Tiếng Việt
 
-Chương này hướng dẫn dựng server và chuẩn bị APK gốc Arcaea 7.3.1. Trước khi bắt đầu, kiểm [bộ nội dung riêng](04-private-resources.md) và [điều kiện phía client](06-build-android-client.md).
+Bộ guide này đi từ đầu tới cuối để dựng server, thiết lập kho nội dung R2 và build APK Android Arcaea 7.3.1 đã vá. Trước khi thuê VPS, đọc qua [bộ tài nguyên riêng](04-private-resources.md) và [yêu cầu build client](06-build-android-client.md) để nắm rõ các file đầu vào cần chuẩn bị trên máy.
 
-## Ví dụ được sử dụng trong hướng dẫn
+## Các tên ví dụ dùng xuyên suốt bộ guide
 
-Thay thế các ví dụ này bằng các giá trị của riêng bạn khi được hướng dẫn:
+Thay các placeholder dưới đây bằng giá trị thật của bạn khi từng bước yêu cầu:
 
 | Mục | Ví dụ |
 | --- | --- |
-| Tên miền | `example.com` |
-| API trò chơi | `api.example.com` |
-| Link Play host | `link.example.com` |
+| Domain | `example.com` |
+| Game API | `api.example.com` |
+| Link Play host (tùy chọn) | `link.example.com` |
 | Asset host | `assets.example.com` |
 | Lightsail instance | `akaine-server` |
 | Lightsail region | Singapore (`ap-southeast-1`) |
 
-Đừng đăng ký `example.com`; tên này được dành riêng cho tài liệu ví dụ.
+Đừng đăng ký `example.com`; tên miền đó chỉ dùng làm ví dụ trong tài liệu.
 
-## Cách dùng guide nếu bạn là người mới
+## Trước khi copy lệnh
 
-Hãy giữ trang này mở và hoàn thành từng chương theo thứ tự. Không copy toàn bộ command
-trong guide vào một terminal cùng lúc. Mỗi command thuộc một trong ba nơi:
+Làm gọn từng chương theo thứ tự. Mỗi thao tác thuộc đúng một trong ba nơi:
 
-- **PowerShell** là cửa sổ Windows PowerShell trên máy của bạn;
-- **server shell** là Linux terminal sau khi kết nối SSH tới Lightsail;
-- **Cloudflare/AWS dashboard** là thao tác trên các control được gọi tên trong trình
-  duyệt, không phải nhập các nhãn đó vào terminal.
+- **PowerShell**: cửa sổ Windows PowerShell trên máy bạn;
+- **server shell**: terminal Linux sau khi SSH vào Lightsail;
+- **Cloudflare/AWS dashboard**: bấm các nút giao diện trên trình duyệt (tên nút tiếng Anh được giữ nguyên để bạn dễ đối chiếu).
 
-Khi command đặt câu hỏi, chỉ nhập giá trị được yêu cầu. Những chuỗi như `example.com`,
-`ACCOUNT_ID` và `MANIFEST-FILENAME` là placeholder cho tới khi bước đó yêu cầu thay.
-Giữ cùng một cửa sổ PowerShell trong khi chương còn dùng các biến bắt đầu bằng `$`. Nếu
-đóng cửa sổ, file vẫn còn trên ổ đĩa nhưng bạn phải chạy lại block đặt biến của chương.
+Khi lệnh hiện prompt hỏi thông tin, chỉ nhập đúng giá trị nó cần. Các chuỗi như `example.com`, `ACCOUNT_ID`, `MANIFEST-FILENAME` là placeholder cho tới khi bước đó bảo bạn thay. Giữ nguyên cửa sổ PowerShell đang mở trong suốt chương nếu các lệnh dùng biến `$`; lỡ đóng cửa sổ thì file trên ổ đĩa vẫn còn, chỉ cần chạy lại block khai báo biến.
 
-Mỗi bước xác minh là một stop gate. Nếu giá trị hiển thị khác, command trả exit code
-khác không hoặc thiếu file bắt buộc, hãy dừng ở bước đó. Lưu lỗi đầu tiên trước khi thử
-lại. File được tạo bởi command thất bại không chứng minh bước đó đã thành công.
+Coi mọi bước verify là chốt chặn cứng. Nếu hash lệch, lệnh trả exit code khác 0, hoặc thiếu file đầu ra, dừng ngay tại đó và đọc lỗi đầu tiên trước khi chạy lại. File rơi rớt từ lệnh chạy lỗi không phải bằng chứng bước đó đã xong.
 
 ## Phần 1: nền tảng
 
-1. [Hiểu cách hoạt động của Akaine](01-architecture.md).
-2. [Tạo AWS, Lightsail, Cloudflare và DNS](02-cloud-domain.md).
-3. [Chuẩn bị máy tính Windows](03-workstation.md).
-4. [Nhận và xác minh bộ tài nguyên riêng](04-private-resources.md).
-5. [Cấu hình R2](05-cloudflare-content.md), [cài game server](05a-install-game-server.md), [chạy Discord bot tùy chọn](05b-discord-bot.md) và [thiết lập backup](05c-backup-recovery.md).
+1. [Akaine hoạt động như thế nào](01-architecture.md)
+2. [Tạo AWS, Lightsail, Cloudflare và DNS](02-cloud-domain.md)
+3. [Chuẩn bị máy Windows](03-workstation.md)
+4. [Nhận và kiểm tra bộ tài nguyên riêng](04-private-resources.md)
+5. [Cấu hình R2](05-cloudflare-content.md), [cài game server](05a-install-game-server.md), [chạy Discord bot tùy chọn](05b-discord-bot.md) và [thiết lập backup](05c-backup-recovery.md)
 
-Kết thúc phần 1, bạn có tài khoản cloud đã bảo vệ, API Lightsail đang chạy, R2 phân
-phối content, DNS Cloudflare và đủ công cụ cần thiết trên Windows.
+Xong Phần 1, bạn có tài khoản cloud đã bật 2FA/MFA, API trên Lightsail chạy sau HTTPS, kho R2 phân phối file, DNS Cloudflare và đủ công cụ trên máy Windows.
 
 ## Phần 2: Client Android
 
-6. [Build, ký và kiểm thử client Android 7.3.1](06-build-android-client.md).
+6. [Build, ký và kiểm thử client Android 7.3.1](06-build-android-client.md)
+6a. [Điều khiển bản QA bằng Semantic CLI](06a-semantic-cli.md)
 
-Chương 6 xác minh gói gốc Arcaea 7.3.1 (`1210500`) ARM64, build thư viện BoringSSL AKFC tùy chọn và chạy `python -m akaine_build build` để tạo file APK đã căn lề 16 KB, ký v2+v3 và trỏ về server của bạn.
+Chương 6 kiểm tra gói gốc Arcaea `7.3.1` (`1210500`) ARM64, build thư viện BoringSSL AKFC tùy chọn và chạy `python -m akaine_build build` để xuất file APK căn lề 16 KB, ký v2+v3 và trỏ về domain của bạn. Chương 6a hướng dẫn dùng `python -m akaine_cli` để test tự động qua ADB trên các bản build bật `--with-cli --debuggable`.
 
-## Phần 3: Phát hành nội dung
+## Phần 3: phát hành nội dung
 
-7. [Build và phát hành content bundle 7.3.1](07-build-release-content-bundle.md).
+7. [Build và phát hành content bundle 7.3.1](07-build-release-content-bundle.md)
 
-## Phần 4: kinh nghiệm vận hành
+## Phần 4: kinh nghiệm từ những lỗi thật
 
-8. [Kinh nghiệm và lỗi đã gặp khi xây dựng Akaine](08-lessons-and-failures.md).
+8. [Kinh nghiệm và lỗi đã gặp khi làm Akaine](08-lessons-and-failures.md)
 
-Chương 8 giải thích những sự cố đã tạo nên các bước kiểm tra trong guide: API đi sai
-route, bundle boot loop, selector gate, download contract, false positive từ emulator,
-chẩn đoán CDN và rollback release.
+Chương 8 tổng hợp các sự cố thật đã ép phải thêm hàng loạt check trong repo: tách route API, kẹt vòng lặp bundle, selector gate, lệch contract tải bài, false positive trên emulator, bẫy cache CDN và rollback.
 
 ## Phần 5: mở rộng catalogue
 
-9. [Thêm fan chart và đặt nó vào một pack](09-add-fan-chart.md).
+9. [Thêm fan chart và đặt nó vào một pack](09-add-fan-chart.md)
 
-Chương 9 giải thích cách một fan chart đi qua pack/song catalogue, selector asset, AKFC
-encryption, protected R2 delivery, server metadata, chart constant, staging và runtime
-check cuối.
+Chương 9 đi hết vòng đời một fan chart custom: `songlist`/`packlist`, ảnh bìa và preview trong bundle, mã hóa AKFC, phát file qua protected R2, `song_metadata.json`, chart constant trong `arcaea_database.db`, test staging và kiểm tra lúc vào map.

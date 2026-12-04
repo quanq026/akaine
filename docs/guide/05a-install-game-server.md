@@ -1,11 +1,12 @@
 # Install the 7.3.1 game server
 
-This chapter runs the Akaine 7.3.1 API on Linux. Prepare [the bundle and R2 content](05-cloudflare-content.md) before setup. A fresh installation starts with an empty player database. To connect from the game, use an Akaine 7.3.1 APK built for your server hostname.
+English | [Tiếng Việt](vi/05a-install-game-server.md)
 
-## 1. Prepare the Linux instance
+This chapter gets the Akaine 7.3.1 API running on Ubuntu 24.04 behind nginx and HTTPS. Finish [R2 and Cloudflare setup](05-cloudflare-content.md) first so your bundle files and signing secret are ready. A fresh install starts with an empty SQLite database; players connect using a 7.3.1 APK built for your hostname in Chapter 6.
 
-The commands in this section run in the Lightsail SSH terminal. Sign in as
-`ubuntu` using the key and static IP from chapter 2. Copy one block at a time.
+## 1. Prepare the Linux server
+
+SSH into Lightsail as `ubuntu` using the `.pem` key and static IP from Chapter 2, then create a dedicated non-login `akaine` service account:
 
 ```bash
 set -e
@@ -18,14 +19,11 @@ fi
 sudo install -d -o akaine -g akaine -m 0750 /srv/akaine
 ```
 
-`akaine` is a service account, separate from your SSH login. The server will
-run under this account and write only to its own project directory. If an apt
-command fails, stop here and resolve that error before cloning anything.
+Running the server under `akaine` keeps it isolated from your `ubuntu` SSH user. If `apt` errors out, fix that before cloning anything.
 
-## 2. Install the public source and Python packages
+## 2. Clone the repo and install Python dependencies
 
-Still in the Linux terminal. `set -e` stops the block on its first failed
-command:
+Run against a fresh, empty `/srv/akaine/repo`:
 
 ```bash
 set -e
@@ -39,18 +37,11 @@ sudo -u akaine /srv/akaine/repo/.venv/bin/python -c 'import flask, cryptography,
 sudo -u akaine /srv/akaine/repo/.venv/bin/python -m compileall -q /srv/akaine/repo/server
 ```
 
-The project has a `server/` directory inside the Git checkout. The Python
-virtual environment lives at `/srv/akaine/repo/.venv`; the service template
-uses that interpreter. The dependency file also prepares the optional Discord
-bot in chapter 5b. The package check prints `Server packages ready`; successful
-source compilation normally prints nothing.
-These commands target a new, empty `/srv/akaine/repo`. If a repository already
-exists there, inspect it rather than cloning over it.
+This single venv powers both the game server and the optional Discord bot in Chapter 5b. Wait for `Server packages ready` and zero output from `compileall -q`.
 
 ## 3. Supply the verified content files
 
-The public checkout does not contain the playable songlist or bundle bytes.
-From the verified private kit, locate:
+The public repo never ships playable songlists or bundle data. From your verified 7.3.1 content kit, locate these matching files:
 
 ```text
 server songlist              -> database/songs/songlist
@@ -61,12 +52,9 @@ matching native packlist      -> database/client_catalogs/7.3.1/packlist
 bundle parts                  -> R2 bundle/<alias>_0.cb ...
 ```
 
-The manifest and parts must have the same alias. Chapter 5 uploads the parts
-to R2; this server needs only the manifest. If the kit lacks one of these files
-or its verification fails, stop here and obtain the matching content set.
+The manifest and its `.cb` parts must share the same version alias. R2 holds the `.cb` parts (Chapter 5); the game server reads the manifest JSON, catalogues, and metadata.
 
-Open a new Windows PowerShell window. The following commands ask for the
-actual file locations and upload them to your `ubuntu` account:
+From a **Windows PowerShell** window, upload those files to a temporary intake folder on Lightsail:
 
 ```powershell
 $sshKey = Get-Item (Read-Host "Full path to the Lightsail SSH private key")
@@ -97,8 +85,7 @@ if ($LASTEXITCODE -ne 0) { throw "Song file upload failed." }
 "Packlist SHA256: $((Get-FileHash -Algorithm SHA256 $packlist.FullName).Hash.ToLowerInvariant())"
 ```
 
-Return to the Linux SSH terminal and enter the manifest filename that
-PowerShell printed:
+Back in the **Linux SSH** terminal, move everything into place under `akaine` ownership and verify the JSON structure:
 
 ```bash
 set -e
@@ -132,14 +119,11 @@ print('7.3.1 content files ready')
 PY
 ```
 
-The server reads the songlist for unlock and download decisions, metadata for
-download filenames and checksums, and the manifest for bundle versions and
-part URLs. Installing only the bundle manifest will not make song downloads
-work. The last command must print `7.3.1 content files ready`.
+Wait for `7.3.1 content files ready` before continuing.
 
-## 4. Configure the 7.3.1 server
+## 4. Configure `config.py` and signed asset delivery
 
-Copy the sample and enter your settings in your private `config.py`.
+Copy the 7.3.1 example config with `0600` permissions and edit it:
 
 ```bash
 sudo -u akaine cp /srv/akaine/repo/server/config.7.3.1.example.py /srv/akaine/repo/server/config.py
@@ -147,34 +131,37 @@ sudo chmod 0600 /srv/akaine/repo/server/config.py
 sudo -u akaine nano /srv/akaine/repo/server/config.py
 ```
 
-Set your admin name, password and secret key. Set the R2 bundle URL and your server HTTPS song download URL. The sample uses local port 18080. Replace `7.3.1.1` in both the target and epoch with the manifest’s `versionNumber`. Copy the SHA-256 for each of these four files into its matching config field.
+Fill in:
+- your admin credentials and a fresh random `SECRET_KEY`
+- `USE_PROXY_FIX = True` (already enabled in the example so rate limits see real client IPs behind nginx)
+- your R2 bundle URL (`https://assets.example.com/bundle`) and song download URL prefix
+- your manifest's `versionNumber` in `FRESH_INSTALL_APP_BUNDLE_OVERRIDES['7.3.1']` and `DYNAMIC_CLIENT_7_3_CATALOG_EPOCH`
+- the exact SHA-256 of the four pinned content files:
 
 ```bash
 cd /srv/akaine/repo/server
 sha256sum database/songs/songlist database/song_metadata.json database/client_catalogs/7.3.1/packlist database/bundle/*.json
 ```
 
-The sample serves individual songs from the server. For Worker-based signed song delivery (recommended when serving songs from R2), see [Cloudflare and R2 setup](05-cloudflare-content.md) and write the matching signing secret to `/srv/akaine/repo/server/.asset-signing.env` (loaded automatically by `arcaea-server.service`):
+If you are using the Cloudflare protected-assets Worker from [Chapter 5](05-cloudflare-content.md) (recommended for serving songs and AKFC charts from R2), set `ASSET_SIGNING_ENABLED = True` and `ASSET_SIGNED_PREFIX = '/protected/songs'` in `config.py`, then put the exact same secret from Chapter 5 Step 7 into `/srv/akaine/repo/server/.asset-signing.env` (loaded automatically by `arcaea-server.service`):
 
 ```bash
 sudo install -o akaine -g akaine -m 0600 /dev/null /srv/akaine/repo/server/.asset-signing.env
 sudo -u akaine nano /srv/akaine/repo/server/.asset-signing.env
 # Add:
-# PROTECTED_ASSET_SIGNING_SECRET=<same-secret-configured-on-your-worker>
+# ASSET_SIGNING_SECRET=<same-secret-configured-on-your-worker>
 ```
 
-Verify the configuration before starting.
+Validate the config and local content before starting `systemd`:
 
 ```bash
 cd /srv/akaine/repo/server
 sudo -u akaine /srv/akaine/repo/.venv/bin/python -m tools.check_content
 ```
 
-The command should print `7.3.1 content ready` with pack and local song file counts. If files are missing, copy them under `database/songs/<song-id>/` and recheck before starting the service. With a compatible client, download and play one song marked Download.
+Expect `7.3.1 content ready` with pack and local file counts. Fix any missing files under `database/songs/<song-id>/` before starting the service.
 
-## 5. Start the service and check its local HTTP response
-
-In the Linux terminal:
+## 5. Start the systemd service and verify localhost
 
 ```bash
 set -e
@@ -185,16 +172,11 @@ sudo systemctl is-active arcaea-server.service
 curl --fail --silent --show-error http://127.0.0.1:18080/
 ```
 
-The service must say `active` and the final command must return `Hello World!`.
-If it does not, inspect `sudo journalctl -u arcaea-server.service -n 80 --no-pager`.
-Missing content, invalid JSON, empty credentials and permission problems should
-be fixed at their source. The service must be healthy locally before nginx is
-configured.
+You should get `active` and `Hello World!`. If not, read `sudo journalctl -u arcaea-server.service -n 80 --no-pager` and fix the root cause before touching nginx.
 
-## 6. Put nginx and HTTPS in front of the service
+## 6. Put nginx and HTTPS in front
 
-Keep the `api` DNS record **DNS only** until a certificate works. In the Linux
-terminal, enter only the registered domain, without `api.` or `https://`:
+Keep `api` in Cloudflare on **DNS only** until Certbot finishes. Enter your root domain without `api.` or `https://`:
 
 ```bash
 set -e
@@ -213,8 +195,7 @@ sudo systemctl reload nginx
 curl --fail --silent --show-error -H "Host: api.$domain" http://127.0.0.1/
 ```
 
-The last command must return `Hello World!`. Obtain and install a certificate
-with Certbot while DNS still points directly to this server:
+Once nginx returns `Hello World!`, issue the TLS certificate with Certbot:
 
 ```bash
 set -e
@@ -225,19 +206,11 @@ sudo /snap/bin/certbot renew --dry-run
 curl --fail --silent --show-error "https://api.$domain/"
 ```
 
-Answer Certbot's email and terms prompts. The final command must return
-`Hello World!` over HTTPS. In Cloudflare, change the `api` DNS record to
-**Proxied** and choose **SSL/TLS → Overview → Full (strict)** only after the
-certificate works. Leave `link` as DNS only.
+When `https://api.$domain/` returns `Hello World!`, go to Cloudflare, switch `api` to **Proxied** (orange cloud), and set **SSL/TLS → Overview** to **Full (strict)**. Keep `link` on **DNS only** if you configured it. See Cloudflare's [Full (strict) docs](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) and Certbot's [nginx guide](https://certbot.eff.org/instructions?os=snap&ws=nginx) if TLS fails.
 
-Cloudflare's [Full (strict) requirements](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)
-include a valid certificate on the origin. Certbot's
-[nginx instructions](https://certbot.eff.org/instructions?os=snap&ws=nginx)
-describe the certificate and renewal commands.
+## 7. Verify `/game/content_bundle` over public HTTPS
 
-## 7. Verify the bundle API through the public hostname
-
-In Windows PowerShell, set `$apiHost` to your own hostname:
+From **Windows PowerShell**, check both a fresh client (`0.0.0`) and an already-updated client:
 
 ```powershell
 $apiHost = Read-Host "Game API hostname without https://"
@@ -273,31 +246,28 @@ if (@($currentResponse.value.orderedResults).Count -ne 0) {
 "Current-version bundle check passed: $targetVersion"
 ```
 
-The second request proves that a client already on the target version does
-not download it again. The API hostname must never show a Cloudflare cache
-`HIT` for this route. The bundle parts and song objects still need the
-separate R2/CDN and client checks in chapters 5, 7 and 9.
+The second call confirms an up-to-date client gets an empty `orderedResults` array instead of looping downloads.
 
 ## Create an account and check access
 
-For Discord, follow [the bot chapter](05b-discord-bot.md) and run `/create`. For a server without the bot, create a test account in the Linux terminal. Enter the password when prompted.
+If you run the Discord bot, use `/create` from [Chapter 5b](05b-discord-bot.md). Without the bot, provision a test account from SSH (the tool prompts privately for a password):
 
 ```bash
 cd /srv/akaine/repo/server
 sudo -u akaine /srv/akaine/repo/.venv/bin/python tools/create_user_cli.py TestPlayer
 ```
 
-New accounts receive the packs, single songs, characters and unlocks defined in your database. Sign in and choose **Cloud Sync → Download**. To check existing accounts after adding content, preview the repair.
+New accounts automatically receive the packs, singles, characters, and unlocks present in your catalogue. Sign in on the client and tap **Cloud Sync → Download**. After adding new songs or packs later, preview missing grants on existing accounts with `--dry-run`:
 
 ```bash
 sudo -u akaine /srv/akaine/repo/.venv/bin/python tools/create_user_cli.py --repair-existing all --dry-run
 ```
 
-Read `expected_content` for the number of grants available in your database. The fields `inserted`, `raised_null_or_zero_to_one` and `full_characters_added` show what would be filled. Back up SQLite as shown in [chapter 5c](05c-backup-recovery.md) before removing `--dry-run` to apply. Replace `all` with a `user_id` to check one account.
+Check `expected_content`, `inserted`, `raised_null_or_zero_to_one`, and `full_characters_added`. Back up SQLite ([Chapter 5c](05c-backup-recovery.md)) before dropping `--dry-run` to apply (you can swap `all` for a single `user_id`).
 
 ## Updating PTT on an existing server
 
-Skip this step on a fresh install. The server calculates PTT from Best 50, counting the top ten twice. The first command previews the change and the second saves a private SQLite backup before applying it.
+Skip this on a brand-new database. Akaine 7.3.1 uses Best 50 Potential (`ptt_v7`), weighting the top 10 plays twice (`(2 * sum(top10) + sum(next40)) / 60`). Preview first, then apply with an automatic backup:
 
 ```bash
 cd /srv/akaine/repo/server
@@ -305,11 +275,10 @@ sudo -u akaine /srv/akaine/repo/.venv/bin/python -m tools.recompute_ptt database
 sudo -u akaine /srv/akaine/repo/.venv/bin/python -m tools.recompute_ptt database/arcaea_database.db --backup /srv/akaine/pre-b50.db
 ```
 
-The script prints how many accounts changed. Use a fresh backup filename if you run it again after new scores arrive.
+Pick a fresh backup filename if you ever re-run it later.
 
 ## Connect a client
 
-To sign in from the game, use an Akaine 7.3.1 APK configured for your server hostname. If you do not have that APK yet, use the HTTP checks above to verify the server.
+Once your server passes the checks above, you are ready for the optional bot, backups, and building your 7.3.1 APK in Chapter 6.
 
-Next: [Run the optional Discord bot](05b-discord-bot.md), then
-[back up the server](05c-backup-recovery.md).
+Next: [Run the optional Discord bot](05b-discord-bot.md), then [back up the server](05c-backup-recovery.md).

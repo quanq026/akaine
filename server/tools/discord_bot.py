@@ -786,9 +786,10 @@ async def send_ephemeral(
         await interaction.response.send_message(**kwargs)
 
 
-def run_b30(settings: BotSettings, user_code: str, username: str) -> Path:
+def run_b30(settings: BotSettings, user_code: str, username: str) -> tuple[str, bytes]:
     if not b30_slot.acquire(blocking=False):
         raise ValidationError("B30 is busy. Please try again shortly.")
+    output: Optional[Path] = None
     try:
         process = subprocess.run(
             [sys.executable, str(settings.b30_generator_path), str(user_code), username],
@@ -803,8 +804,13 @@ def run_b30(settings: BotSettings, user_code: str, username: str) -> Path:
         output = Path(process.stdout.strip())
         if not output.is_file():
             raise RuntimeError("The account does not have enough score data for B30.")
-        return output
+        return output.name, output.read_bytes()
     finally:
+        if output is not None:
+            try:
+                output.unlink(missing_ok=True)
+            except OSError:
+                pass
         b30_slot.release()
 
 
@@ -1030,6 +1036,8 @@ class RecentScoreView(GuardedView):
         await interaction.response.defer(thinking=True)
         try:
             profile = await asyncio.to_thread(self.bot.repository.get_profile, self.target_user_id)
+            if not profile.is_public and interaction.user.id != self.owner_id:
+                raise PermissionDenied("This profile is private.")
             jpg_bytes = await asyncio.to_thread(
                 render_b30n, self.bot.settings.game_db_path, self.target_user_id
             )
@@ -2224,13 +2232,16 @@ class AccountDashboardView(OwnerView):
         account = self.selected_account()
         await interaction.response.defer(ephemeral=True, thinking=True)
         try:
-            output = await asyncio.to_thread(
+            filename, img_bytes = await asyncio.to_thread(
                 run_b30,
                 self.bot.settings,
                 account.user_code,
                 account.username,
             )
-            await interaction.followup.send(file=discord.File(output), ephemeral=True)
+            await interaction.followup.send(
+                file=discord.File(io.BytesIO(img_bytes), filename=filename),
+                ephemeral=True,
+            )
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
@@ -3010,17 +3021,21 @@ def build_bot(settings: BotSettings) -> LygusBot:
     ) -> None:
         await interaction.response.defer(thinking=True)
         try:
-            user_id, _ = await resolve_target_user(
+            user_id, is_owner = await resolve_target_user(
                 bot, interaction, username, discord_profile
             )
             profile = await asyncio.to_thread(bot.repository.get_profile, user_id)
-            output = await asyncio.to_thread(
+            if not profile.is_public and not is_owner:
+                raise PermissionDenied("This profile is private.")
+            filename, img_bytes = await asyncio.to_thread(
                 run_b30,
                 bot.settings,
                 profile.user_code,
                 profile.username,
             )
-            await interaction.followup.send(file=discord.File(output))
+            await interaction.followup.send(
+                file=discord.File(io.BytesIO(img_bytes), filename=filename)
+            )
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
@@ -3036,10 +3051,12 @@ def build_bot(settings: BotSettings) -> LygusBot:
     ) -> None:
         await interaction.response.defer(thinking=True)
         try:
-            user_id, _ = await resolve_target_user(
+            user_id, is_owner = await resolve_target_user(
                 bot, interaction, username, discord_profile
             )
             profile = await asyncio.to_thread(bot.repository.get_profile, user_id)
+            if not profile.is_public and not is_owner:
+                raise PermissionDenied("This profile is private.")
             jpg_bytes = await asyncio.to_thread(
                 render_b30n,
                 bot.settings.game_db_path,
@@ -3063,10 +3080,12 @@ def build_bot(settings: BotSettings) -> LygusBot:
     ) -> None:
         await interaction.response.defer(thinking=True)
         try:
-            user_id, _ = await resolve_target_user(
+            user_id, is_owner = await resolve_target_user(
                 bot, interaction, username, discord_profile
             )
             profile = await asyncio.to_thread(bot.repository.get_profile, user_id)
+            if not profile.is_public and not is_owner:
+                raise PermissionDenied("This profile is private.")
             jpg_bytes = await asyncio.to_thread(
                 render_b30n2,
                 bot.settings.game_db_path,

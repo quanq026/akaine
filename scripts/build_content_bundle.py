@@ -254,10 +254,8 @@ def build(args: argparse.Namespace) -> dict:
     key_path = getattr(args, "catalogue_key", None) or getattr(args, "detail_key_file", None)
     detail_key = None
     if changed_details or key_path is not None:
-        if changed_details:
-            require(key_path is not None and key_path.is_file(), "catalogue-key-required")
-        if key_path is not None and key_path.is_file():
-            detail_key = load_catalogue_key(key_path)
+        require(key_path is not None and key_path.is_file(), "catalogue-key-required")
+        detail_key = load_catalogue_key(key_path)
 
     output.parent.mkdir(parents=True, exist_ok=True)
     temp = Path(tempfile.mkdtemp(prefix=f".{output.name}-", dir=output.parent))

@@ -4,6 +4,7 @@
 class Config:
     HOST = '127.0.0.1'
     PORT = 18080
+    USE_PROXY_FIX = True
     GAME_API_PREFIX = '/'
     OLD_GAME_API_PREFIX = []
     ALLOW_APPVERSION = ['7.3.1']
@@ -21,6 +22,11 @@ class Config:
     SONGLIST_7_3_SHA256 = ''
     SONG_METADATA_7_3_SHA256 = ''
     DOWNLOAD_LINK_PREFIX_7_3_1 = 'https://api.example.com/download/'
+    # Optional Cloudflare Worker signed R2 song delivery (see docs/guide/05-cloudflare-content.md):
+    # ASSET_SIGNING_ENABLED = True
+    # ASSET_SIGNED_PREFIX = 'https://assets.example.com/protected/songs/'
+    # ASSET_SIGNING_PROTECT_ALL_SONGS = True
+    # Provide ASSET_SIGNING_SECRET in .asset-signing.env rather than hardcoding it here.
     SONG_FILE_HASH_PRE_CALCULATE = False
     DOWNLOAD_FORBID_WHEN_NO_ITEM = True
     ALLOW_SCORE_WITH_NO_SONG = False

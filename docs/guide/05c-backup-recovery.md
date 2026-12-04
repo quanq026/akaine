@@ -1,22 +1,16 @@
 # Back up and restore the game server
 
-Use this chapter after the game server runs. It protects player data and the
-configuration needed to start the same release again. The commands use the
-`/srv/akaine/repo/server` layout from chapter 5a.
+English | [Tiếng Việt](vi/05c-backup-recovery.md)
 
-## What the backup contains
+Set this up as soon as the server is live. A clean snapshot protects player SQLite data and private configs before any upgrade, content push, or schema change. Commands assume the `/srv/akaine/repo/server` layout from Chapter 5a.
 
-The archive contains the server's `database/` directory, private `config.py`,
-the signing-secret environment file and the optional bot environment file.
-It does not contain the Git source, the APK or R2 objects. Record the Git
-commit and bundle alias alongside the archive. Keep a verified copy of the
-R2 content or the private resource kit so the CDN objects can be restored.
-Place `/srv/akaine/backups` on private storage and watch its size; each archive
-contains a complete copy of the databases and catalogue files.
+## What goes into a backup
 
-## Make a consistent local archive
+Each tarball includes `database/`, private `config.py`, `.asset-signing.env`, and `.lygus.env` (if present). It skips Git source, APKs, and R2 objects—record the Git commit and active bundle version alongside the archive, and keep your verified R2/content kit backed up separately. Watch disk usage in `/srv/akaine/backups` since every archive holds a full copy of `database/`.
 
-In the Linux SSH terminal, stop writers while copying SQLite databases:
+## Create a consistent snapshot
+
+Stop both services briefly before archiving so SQLite never gets copied mid-write:
 
 ```bash
 set -e
@@ -41,20 +35,16 @@ curl --fail --silent --show-error http://127.0.0.1:18080/
 printf 'Backup: %s\n' "$backup"
 ```
 
-The last HTTP check must return `Hello World!`. Write down the archive path,
-SHA-256 and Git commit. If `tar` fails, keep the services stopped until you
-understand whether the database files are intact; do not label a partial
-archive as a backup.
+Confirm the final curl returns `Hello World!` and note the archive path, SHA-256, and Git commit. If `tar` ever fails, leave the services stopped until you check database integrity—never trust a partial archive.
 
-Copy the archive off the server. The following temporary copy is readable
-only by your SSH user:
+Stage a private copy readable by `ubuntu` so you can pull it off Lightsail:
 
 ```bash
 sudo install -d -o ubuntu -g ubuntu -m 0700 /home/ubuntu/akaine-intake
 sudo install -o ubuntu -g ubuntu -m 0600 "$backup" "/home/ubuntu/akaine-intake/$(basename "$backup")"
 ```
 
-In Windows PowerShell, use the private folder chosen in chapter 3:
+Pull it down to your Windows private folder and compare SHA-256 against the Linux output:
 
 ```powershell
 $sshKey = Get-Item (Read-Host "Full path to the Lightsail SSH private key")
@@ -68,15 +58,11 @@ if ($LASTEXITCODE -ne 0) { throw "Off-server backup transfer failed." }
 Get-FileHash -Algorithm SHA256 $localBackup
 ```
 
-Compare the complete hash with the Linux output. Store the archive on a
-private disk or encrypted backup service. It contains player data and secrets.
+Keep the tarball on encrypted/private storage—it contains player databases and server secrets.
 
-## Restore after a failed change
+## Restore from a verified archive
 
-Restoration replaces the current database and private configuration. Use a
-backup you created yourself, verify its SHA-256, and retain a separate copy of
-the current state before restoring. In the Linux terminal, set the exact
-archive path you verified:
+Restoring overwrites your current database and private configs, so keep a copy of the current state first and inspect every tar entry before extracting:
 
 ```bash
 read -r -p 'Full path to the verified backup archive: ' backup
@@ -112,9 +98,7 @@ print('Backup entries verified')
 PY
 ```
 
-Only continue if this prints `Backup entries verified`. It checks every
-archive entry, including file types and paths, before anything is overwritten.
-Then stop both services and restore:
+Only proceed after `Backup entries verified`. Then stop services, extract, fix ownership/permissions, run SQLite `PRAGMA quick_check`, and bring the server back up:
 
 ```bash
 set -e
@@ -144,8 +128,6 @@ if [ -f /srv/akaine/repo/server/.lygus.env ]; then sudo systemctl start lygus-bo
 curl --fail --silent --show-error http://127.0.0.1:18080/
 ```
 
-The SQLite checks must say `ok` and the HTTP check must return `Hello World!`.
-The archive cannot repair missing R2 objects. Restore those from the verified
-resource kit or another bucket backup, then repeat the CDN checks in chapter 5.
+Every `.db` file must report `ok` and localhost must answer `Hello World!`. If R2 objects were also lost, re-upload them from your verified content kit and rerun the Chapter 5 checks.
 
 Next: [Build the Android client](06-build-android-client.md).

@@ -42,7 +42,7 @@ app = Flask(__name__)
 if Config.USE_PROXY_FIX:
     # 代理修复
     from werkzeug.middleware.proxy_fix import ProxyFix
-    app.wsgi_app = ProxyFix(app.wsgi_app, x_proto=1, x_host=1)
+    app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 if Config.USE_CORS:
     # 服务端跨域
     from flask_cors import CORS
@@ -258,8 +258,9 @@ def main():
     Connect.logger = app.logger
     if not FileChecker(app.logger).check_before_run():
         app.logger.error('Some errors occurred. The server will not run.')
-        input('Press ENTER key to exit.')
-        sys.exit()
+        if sys.stdin is not None and sys.stdin.isatty():
+            input('Press ENTER key to exit.')
+        sys.exit(1)
 
     if Config.LINKPLAY_HOST and Config.SET_LINKPLAY_SERVER_AS_SUB_PROCESS:
         from linkplay_server import link_play

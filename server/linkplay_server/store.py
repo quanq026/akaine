@@ -87,14 +87,14 @@ def memory_clean(now):
         clean_player_list = []
         for token, v in Store.link_play_data.items():
             room = v['room']
-            if now - room.timestamp >= Config.TIME_LIMIT:
+            if now - room.timestamp // 1000 >= Config.TIME_LIMIT:
                 clean_room_list.append(room.room_id)
 
             if now - room.players[v['player_index']].last_timestamp // 1000 >= Config.TIME_LIMIT:
                 clean_player_list.append(token)
 
         for room_id, v in Store.room_id_dict.items():
-            if now - v.timestamp >= Config.TIME_LIMIT:
+            if now - v.timestamp // 1000 >= Config.TIME_LIMIT:
                 clean_room_list.append(room_id)
 
         for room_id in clean_room_list:
@@ -123,8 +123,6 @@ class TCPRouter:
         self.endpoint = raw_data['endpoint']
 
     def debug(self) -> dict:
-        if Config.DEBUG:
-            return {'result': eval(self.data['code'])}
         return {'hello_world': 'ok'}
 
     @staticmethod
@@ -406,6 +404,7 @@ class TCPRouter:
                     'rating_ptt': i.rating_ptt
                 } for i in room.players]
             })
+            n += 1
             if n >= 100:
                 break
         return {

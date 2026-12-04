@@ -2,38 +2,30 @@
 
 [English](../05-cloudflare-content.md) | Tiếng Việt
 
-Chương này đặt R2 bucket sau `assets.your-domain`, upload bộ tài nguyên đã xác minh và
-dùng Worker để bảo vệ private chart. Cache Rule giữ các bundle và bài hát được tải lặp
-lại tại Cloudflare edge.
+Chương này tạo bucket R2 gắn sau `assets.your-domain`, upload bộ tài nguyên đã xác minh, dựng Worker chắn trước các chart bảo vệ và đặt Cache Rule để lượt tải lặp lại đi từ Cloudflare edge thay vì tốn lượt đọc R2.
 
-Sau khi hoàn tất việc kiểm tra:
+Làm xong chương này:
 
-- public bundle và asset bài hát tải từ `assets.your-domain`;
-- lượt tải lặp lại được phục vụ từ Cloudflare cache;
-- yêu cầu trực tiếp đến thư mục R2 riêng tư trả về `403`;
-- các file được bảo vệ yêu cầu chữ ký ngắn hạn từ game server của bạn.
+- bundle và tài nguyên nhạc public tải từ `assets.your-domain`
+- lượt tải lặp lại ăn thẳng Cloudflare cache (`HIT`)
+- request HTTP trực tiếp vào `/private/*` bị chặn `403`
+- `/protected/songs/*` chặn request không chữ ký và chỉ phát URL có chữ ký ngắn hạn từ game server của bạn
 
 ![Topology triển khai cloud runtime của chương 05](../../images/guides/05-cloud-runtime-topology.svg)
 
 ## Thời gian và chi phí
 
-Dành 45 đến 90 phút, chưa tính thời gian upload. Cloudflare Workers, Cache Rules và
-Smart Tiered Cache nằm trong Free plan khi dùng ở quy mô nhỏ. Giữ Argo Smart Routing và
-Cache Reserve ở trạng thái tắt vì đây là tính năng trả phí và không cần cho setup này.
+Dự trù 45–90 phút chưa tính thời gian upload. Cloudflare Workers, Cache Rules và Smart Tiered Cache đều nằm gọn trong gói Free ở quy mô nhỏ. Giữ **Argo Smart Routing** và **Cache Reserve** ở trạng thái tắt—đây là dịch vụ trả phí không cần dùng.
 
-R2 Standard bao gồm 10 GB dung lượng lưu trữ mỗi tháng, một triệu thao tác ghi và mười
-triệu thao tác đọc mỗi tháng. Chi phí lưu trữ bổ sung là 0,015 USD mỗi GB-tháng. Chỉ giữ
-lại các release mà bạn vẫn cần để các gói trùng lặp cũ không âm thầm tăng hóa đơn.
+R2 Standard miễn phí mỗi tháng 10 GB lưu trữ, 1 triệu lượt ghi và 10 triệu lượt đọc (vượt mức chỉ 0,015 USD/GB-tháng, egress miễn phí). Sau này nhớ dọn bớt các bundle test cũ để không phình dung lượng.
 
-## Bạn cần
+## Cần chuẩn bị
 
-- tên miền và tài khoản Cloudflare từ chương 2;
-- bộ tài nguyên đã được xác minh từ chương 4;
-- chủ sở hữu tài khoản Cloudflare hoặc tài khoản có quyền R2, Worker, DNS và Cache
-  Rules;
-- giá trị `MY_DOMAIN` và tên bucket ngắn chỉ gồm chữ thường, số và dấu gạch nối.
+- zone Cloudflare đã **Active** từ Chương 2
+- bộ tài nguyên đã xác minh từ Chương 4
+- tên bucket ngắn chỉ gồm chữ thường, số và dấu gạch nối
 
-Các lệnh sử dụng các ví dụ sau:
+Tên ví dụ dùng trong các lệnh bên dưới:
 
 ```text
 MY_DOMAIN=example.com
@@ -41,88 +33,58 @@ ASSET_HOST=assets.example.com
 R2_BUCKET=akaine-assets-example
 ```
 
-## Cách làm theo chương này
+## Phân vùng truy cập
 
-Các bước dashboard được thực hiện trong Cloudflare. Code block được chạy trong Windows
-PowerShell. Giữ một cửa sổ PowerShell trong lúc upload vì các biến như `$bucket` và
-`$endpoint` chỉ tồn tại trong cửa sổ đó. Secret chỉ được nhập vào `aws configure`, ô
-Worker secret được mã hóa hoặc private secret file; không paste nó vào command trong
-guide.
+Giữ mở cùng một cửa sổ PowerShell trong lúc upload để các biến `$bucket` và `$endpoint` còn nguyên. Tuyệt đối không dán secret vào lịch sử shell—chỉ nhập secret vào `aws configure`, ô secret mã hóa của Worker hoặc file secret riêng.
 
-Có ba access path khác nhau:
-
-| Path | Quyền truy cập mong đợi |
+| Đường dẫn | Hành vi mong đợi |
 | --- | --- |
-| `/bundle/` và `/songs/` | Public và cache được |
-| `/private/` | Luôn bị chặn khỏi public HTTP |
-| `/protected/songs/` | Worker route; request không có chữ ký bị chặn, request có chữ ký hợp lệ từ server được phép |
+| `/bundle/` và `/songs/` | Public và cho phép cache |
+| `/private/` | Luôn bị chặn (`403`) từ public HTTP |
+| `/protected/songs/` | Route của Worker: chặn `403` nếu thiếu chữ ký, chỉ cho qua khi chữ ký HMAC từ server hợp lệ và khớp allowlist |
 
-Không tiếp tục nếu private test bất ngờ trả `200`.
+Nếu một request test vào đường dẫn private bất ngờ trả `200`, dừng ngay và kiểm tra lại Worker route.
 
-## Bước 1: cài đặt công cụ tải lên
+## Bước 1: cài AWS CLI để upload lên R2
 
-Mở PowerShell với tư cách người dùng Windows bình thường của bạn:
+R2 hỗ trợ chuẩn S3 API nên dùng `aws s3 sync` để đồng bộ là gọn nhất:
 
 ```powershell
 winget install --exact --id Amazon.AWSCLI
 if ($LASTEXITCODE -ne 0) { throw "AWS CLI installation failed." }
 ```
 
-Đóng và mở lại PowerShell, sau đó xác minh:
+Đóng mở lại PowerShell rồi kiểm tra:
 
 ```powershell
 aws --version
 if ($LASTEXITCODE -ne 0) { throw "AWS CLI is not available after reopening PowerShell." }
 ```
 
-Lệnh phải in phiên bản AWS CLI thay vì "không được nhận dạng". AWS CLI cũng hoạt động
-với R2 vì R2 cung cấp API tải lên tương thích với S3.
+## Bước 2: tạo bucket R2
 
-## Bước 2: tạo R2 bucket
+1. Trong Cloudflare, mở **R2 Object Storage**. (Nếu được yêu cầu kích hoạt billing cho R2, cứ thêm thẻ—hạn mức miễn phí hàng tháng vẫn tự động áp dụng.)
+2. Bấm **Create bucket**, đặt tên duy nhất như `akaine-assets-example`, chọn storage class **Standard** rồi xác nhận.
 
-1. Mở bảng điều khiển Cloudflare.
-2. Trong menu bên trái, mở **R2 Object Storage**.
-3. Nếu Cloudflare yêu cầu bạn bật thanh toán R2, hãy thêm phương thức thanh toán. Mức
-   trợ cấp miễn phí hàng tháng vẫn được áp dụng tự động.
-4. Chọn **Create bucket**.
-5. Nhập tên bucket duy nhất, chẳng hạn `akaine-assets-example`.
-6. Chọn **Tiêu chuẩn** làm lớp lưu trữ.
-7. Chọn **Create bucket**.
+Giữ `r2.dev` development URL ở trạng thái **tắt**. Dùng Custom Domain giúp tránh rate limit của `r2.dev` và chạy được Cache Rules chuẩn của Cloudflare.
 
-Không kích hoạt URL phát triển `r2.dev`. Hướng dẫn sử dụng R2 Custom Domain, hỗ trợ
-Cloudflare cache thông thường và tránh rate limit của development endpoint.
+## Bước 3: tạo API token upload tạm thời
 
-## Bước 3: tạo credentials tải lên tạm thời
+1. Trong **R2 Object Storage**, bấm **Manage R2 API Tokens** → **Create API token**.
+2. Đặt tên `akaine-initial-upload`, chọn quyền **Object Read & Write** và giới hạn chỉ trong bucket vừa tạo.
+3. Lưu Access Key ID, Secret Access Key và S3 endpoint vào password manager (secret chỉ hiện đúng một lần).
 
-1. Trong **Bộ lưu trữ đối tượng R2**, chọn **Quản lý mã thông báo API R2**.
-2. Chọn **Tạo mã thông báo API**.
-3. Đặt tên nó là `akaine-initial-upload`.
-4. Chọn **Đọc & ghi đối tượng**.
-5. Giới hạn token trong bucket vừa tạo.
-6. Tạo mã thông báo.
-7. Lưu Access Key ID, Secret Access Key và S3 endpoint trong password manager.
-   Cloudflare chỉ hiển thị secret một lần.
-
-Định cấu hình cấu hình AWS CLI chuyên dụng:
+Tạo riêng một profile AWS CLI để không đụng chạm các profile AWS khác:
 
 ```powershell
 aws configure --profile akaine-r2
 ```
 
-Nhập ID khóa truy cập R2 và Khóa truy cập bí mật. Đối với vùng mặc định, hãy nhập
-`auto`; đối với định dạng đầu ra, hãy nhập `json`.
+Nhập Access Key ID và Secret Access Key của R2, default region gõ `auto`, output format gõ `json`. Bước 16 sẽ thu hồi token này và xóa `[akaine-r2]`.
 
-Bốn prompt lần lượt là Access Key ID, Secret Access Key, region và output format.
-Profile name tách bucket credential này khỏi AWS profile thông thường. Command lưu
-secret trong Windows user profile, vì vậy credential chỉ là tạm thời và sẽ bị thu hồi ở
-bước 16.
+## Bước 4: kiểm tra cấu trúc thư mục `r2/`
 
-Không dán secret vào GitHub Issue, tin nhắn Discord, screenshot hoặc
-lệnh sẽ được lưu trong lịch sử shell.
-
-## Bước 4: kiểm tra bố cục tài nguyên trước khi tải lên
-
-Bộ công cụ đã được xác minh chứa thư mục `r2` có hình dạng sau:
+Thư mục `r2/` trong bộ tài nguyên đã xác minh cần có cấu trúc:
 
 ```text
 r2/
@@ -133,19 +95,17 @@ r2/
     songs/                 protected chart/audio files
 ```
 
-File kê khai là một đối tượng JSON có khóa là ID bài hát và giá trị của nó là tên file duy
-nhất mà Worker có thể trả về cho bài hát đó. Không tải lên file riêng tư không có trong
-file kê khai và không thêm tên file vào file kê khai trừ khi đối tượng tương ứng tồn tại.
+`private/asset-manifest.json` liệt kê từng `song_id` kèm đúng danh sách tên file Worker được phép phát. Luôn giữ manifest này đồng bộ với `private/songs/`—file không khai báo trong manifest sẽ không thể tải được.
 
-## Bước 5: tải lên bộ tài nguyên
+## Bước 5: upload bộ tài nguyên lên R2
 
-Sao chép endpoint từ trang token của Cloudflare. Giá trị có dạng:
+Copy S3 endpoint từ trang tạo token Cloudflare (`https://ACCOUNT_ID.r2.cloudflarestorage.com`):
 
 ```text
 https://ACCOUNT_ID.r2.cloudflarestorage.com
 ```
 
-Trong PowerShell, nhập bucket và endpoint khi được hỏi:
+Chạy sync thư mục `r2/` lên bucket (không dùng `--delete` nên sẽ không xóa nhầm object đang có trên R2):
 
 ```powershell
 $kitRoot = [Environment]::GetEnvironmentVariable("AKAINE_KIT_ROOT", "User")
@@ -164,12 +124,7 @@ aws s3 sync $kit "s3://$bucket" `
 if ($LASTEXITCODE -ne 0) { throw "R2 upload failed." }
 ```
 
-`Get-Item` chứng minh ba source folder tồn tại trước upload. `aws s3 sync` copy file mới
-và file thay đổi nhưng không xóa remote object vì command không dùng `--delete`.
-Endpoint là địa chỉ S3 API trong token page, không phải `assets.your-domain` và không
-phải URL `r2.dev`.
-
-Liệt kê các đối tượng cấp cao nhất đã tải lên:
+Kiểm tra thư mục gốc bucket đã có đủ `bundle/`, `songs/` và `private/`:
 
 ```powershell
 aws s3 ls "s3://$bucket" `
@@ -178,25 +133,17 @@ aws s3 ls "s3://$bucket" `
 if ($LASTEXITCODE -ne 0) { throw "R2 listing failed after upload." }
 ```
 
-Bạn sẽ thấy `bundle/`, `songs/` và `private/`. Nếu upload thất bại, đừng chuyển bucket
-sang public để né lỗi. Hãy kiểm tra lại endpoint, bucket name và phạm vi token.
+## Bước 6: gắn R2 Custom Domain
 
-## Bước 6: kết nối R2 Custom Domain
+1. Mở bucket → **Settings** → **Public access** → **Custom Domains** → **Connect Domain**.
+2. Nhập `assets.your-domain`, xác nhận và đợi trạng thái chuyển sang **Active**.
+3. Kiểm tra lại `r2.dev` vẫn đang tắt.
 
-1. Mở **R2 Object Storage** và chọn bucket.
-2. Mở **Cài đặt**.
-3. Trong **Public access**, tìm **Custom Domains** rồi chọn **Connect Domain**.
-4. Nhập `assets.your-domain`.
-5. Xác nhận domain và chờ trạng thái **Active**.
-6. Xác nhận rằng URL phát triển `r2.dev` vẫn bị tắt.
+Cloudflare tự tạo bản ghi DNS tương ứng—không tự tạo CNAME thủ công trỏ sang `r2.dev`.
 
-Cloudflare tạo kết nối DNS cần thiết. Không tạo CNAME theo cách thủ công từ tên server
-nội dung của bạn thành tên server `r2.dev`.
+## Bước 7: tạo signing secret dùng chung
 
-## Bước 7: tạo một signing secret
-
-Worker và game server phải dùng cùng một signing secret. Chọn một private file trong
-PowerShell. Nếu chạy lại block, nó sẽ dùng lại file đó:
+Worker và game server phải dùng đúng một chuỗi bí mật 32 byte dạng Base64. Chọn đường dẫn lưu file nằm ngoài Git repo (chạy lại block này sẽ kiểm tra và tái sử dụng chính file đó):
 
 ```powershell
 $secretFile = Read-Host "Full path for the signing-secret file"
@@ -225,20 +172,13 @@ if (Test-Path -LiteralPath $secretFile) {
 Get-Item $secretFile | Select-Object FullName, Length
 ```
 
-Lần đầu block tạo 32 byte ngẫu nhiên và lưu dưới dạng Base64. Các lần sau kiểm tra và
-dùng lại cùng giá trị để signed download cũ vẫn hoạt động. Output cuối chỉ hiện file,
-không in nội dung của nó.
+Sao lưu thêm một bản vào password manager. Chương 5a sẽ nạp đúng chuỗi này vào biến môi trường của game server.
 
-Lưu trữ bản sao thứ hai trong trình quản lý mật khẩu của bạn. Không in biến hoặc đưa file
-vào Git. Chương server sau này sẽ tải cùng giá trị này vào môi trường server.
+## Bước 8: deploy Worker `akaine-protected-assets`
 
-## Bước 8: tạo Worker bảo vệ asset
-
-1. Trong Cloudflare, mở **Workers & Pages**.
-2. Chọn **Tạo** → **Worker**.
-3. Đặt tên là `akaine-protected-assets` và triển khai Worker khởi động.
-4. Mở Worker mới và chọn **Chỉnh sửa mã**.
-5. Trên máy tính, sao chép nguồn Worker công khai vào clipboard:
+1. Trong Cloudflare, vào **Workers & Pages** → **Create** → **Worker**.
+2. Đặt tên `akaine-protected-assets`, bấm deploy mẫu mặc định rồi chọn **Edit code**.
+3. Copy mã nguồn Worker trong repo vào clipboard:
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -251,47 +191,31 @@ if (-not (Get-Clipboard -Raw)) {
 }
 ```
 
-6. Thay thế mã khởi động bằng nội dung bảng nhớ tạm và chọn **Triển khai**.
+4. Dán đè toàn bộ code mẫu bằng nội dung clipboard rồi bấm **Deploy**.
 
-Worker source công khai không chứa signing secret hoặc game asset manifest.
+## Bước 9: cấu hình Binding và Secret cho Worker
 
-## Bước 9: thêm các Worker binding
+Mở Worker → **Settings** → **Bindings** và thêm:
 
-Mở Worker → **Cài đặt** → **Bindings** và thêm:
-
-| Loại ràng buộc | Tên biến | Giá trị |
+| Loại binding | Tên biến | Giá trị |
 | --- | --- | --- |
 | R2 bucket | `AKAINE_ASSETS` | bucket tạo ở Bước 2 |
-| Biến văn bản | `ASSET_MANIFEST_KEY` | `private/asset-manifest.json` |
+| Text variable | `ASSET_MANIFEST_KEY` | `private/asset-manifest.json` |
 
-Sau đó mở **Variables and Secrets**, thêm encrypted secret tên
-`ASSET_SIGNING_SECRET`, rồi dán giá trị từ file tạo ở Bước 7.
+Tiếp theo vào **Variables and Secrets**, thêm encrypted secret tên `ASSET_SIGNING_SECRET` với đúng chuỗi Base64 ở Bước 7, rồi lưu và deploy.
 
-Lưu và triển khai cài đặt Worker.
+## Bước 10: gắn route bảo vệ cho Worker
 
-## Bước 10: đính kèm các protected route
-
-Mở Worker → **Cài đặt** → **Miền & route** → **Thêm** → **Route đường**. Chọn vùng
-Cloudflare của bạn và thêm cả hai route:
+Mở Worker → **Settings** → **Domains & Routes** → **Add** → **Route** và thêm cả hai route trên domain của bạn:
 
 ```text
 assets.your-domain/private/*
 assets.your-domain/protected/songs/*
 ```
 
-Route đầu tiên ngăn truy cập trực tiếp vào tiền tố R2 riêng. Route thứ hai chỉ chấp nhận
-các URL được game server của bạn ký, kiểm tra danh sách cho phép, sau đó đọc đối tượng
-được phê duyệt từ R2.
+`/private/*` luôn trả `403`. `/protected/songs/*` kiểm tra chữ ký HMAC, đối chiếu `private/asset-manifest.json` rồi mới đọc object từ R2. File protected hoàn chỉnh dưới 32 MB được Worker cache nội bộ 24 giờ (chữ ký vẫn luôn kiểm tra trước mỗi lần đọc cache), còn Range request và file lớn hơn đọc thẳng từ R2. Allowlist tự nạp lại sau tối đa 60 giây, nên khi thêm fan chart vào `private/asset-manifest.json` bạn không cần redeploy Worker.
 
-Để đảm bảo hiệu suất, Worker có thể giữ một file được bảo vệ hoàn chỉnh có dung lượng lên
-tối đa 32 MB trong cache trong một ngày. Worker vẫn kiểm tra chữ ký trước mỗi cache
-lookup. Range request và file lớn hơn được đọc trực tiếp từ R2. Protected allowlist
-được tải lại từ R2 sau tối đa 60 giây, vì vậy fan-chart row mới không cần redeploy
-Worker.
-
-## Bước 11: kiểm tra private boundary
-
-Thay thế tên miền và sử dụng bất kỳ tên bài hát/file nào:
+## Bước 11: kiểm tra ranh giới bảo vệ
 
 ```powershell
 $assetHost = Read-Host "Asset hostname without https://"
@@ -305,61 +229,45 @@ if ($privateStatus -ne "403" -or $protectedStatus -ne "403") {
 "Private boundary passed: private=$privateStatus protected=$protectedStatus"
 ```
 
-Cả hai yêu cầu đều phải trả về `403`. Cái đầu tiên bị chặn vì đường dẫn lưu trữ riêng tư
-trực tiếp bị vô hiệu hóa. Cái thứ hai bị chặn vì nó không có chữ ký server. Phản hồi
-`200` có nghĩa là private boundary không hoạt động. Gỡ public access rồi kiểm tra lại
-Worker route trước khi tiếp tục.
+Cả hai request phải trả `403`. Nếu cái nào trả `200`, kiểm tra lại Worker route ngay trước khi đi tiếp.
 
-## Bước 12: tạo Cache Rule cho bundle
+## Bước 12: tạo Cache Rule cho bundle bất biến
 
-Mở miền Cloudflare của bạn → **Quy tắc** → **Cache Rule** → **Tạo quy tắc**.
-
-Đặt tên cho quy tắc là `Akaine immutable bundles`. Chọn **Chỉnh sửa biểu thức** và dán,
-thay thế tên server:
+Mở domain → **Rules** → **Cache Rules** → **Create rule**, đặt tên `Akaine immutable bundles`, chọn **Edit expression** và dán (nhớ thay đúng asset host của bạn):
 
 ```text
 (http.host eq "assets.example.com" and starts_with(http.request.uri.path, "/bundle/"))
 ```
 
-Cấu hình:
+Thiết lập:
+- Cache eligibility: **Eligible for cache**
+- Edge TTL: **Ignore cache-control header and use this TTL** → `1 year`
+- Browser TTL: **Override origin** → `1 year`
 
-- Tính đủ điều kiện của cache: **Đủ điều kiện để có cache**.
-- Edge TTL: **Ignore cache-control header and use this TTL** → 1 năm.
-- Trình duyệt TTL: **Ghi đè nguồn gốc** → 1 năm.
+Vì bundle được cache tới 1 năm, mỗi khi đổi nội dung bắt buộc phải phát hành dưới tên file có version mới—tuyệt đối không ghi đè file bundle cũ.
 
-Lưu và deploy rule. Bundle filename phải có version mới khi nội dung thay đổi. Không ghi
-đè bundle đã được cache bằng byte khác.
+## Bước 13: tạo Cache Rule cho nhạc public
 
-## Bước 13: tạo Cache Rule bài hát công khai
-
-Tạo Cache Rule thứ hai có tên `Akaine public songs` với:
+Tạo rule thứ hai tên `Akaine public songs`:
 
 ```text
 (http.host eq "assets.example.com" and starts_with(http.request.uri.path, "/songs/"))
 ```
 
-Cấu hình:
+Thiết lập:
+- Cache eligibility: **Eligible for cache**
+- Edge TTL: **Ignore cache-control header and use this TTL** → `1 month`
+- Browser TTL: **Override origin** → `1 day`
 
-- Tính đủ điều kiện của cache: **Đủ điều kiện để có cache**.
-- Edge TTL: **Ignore cache-control header and use this TTL** → 1 tháng.
-- Trình duyệt TTL: **Ghi đè nguồn gốc** → 1 ngày.
-
-Quy tắc này không khớp với `/private/` hoặc `/protected/`.
+Cả hai rule này đều không khớp `/private/` hay `/protected/`.
 
 ## Bước 14: bật Smart Tiered Cache
 
-Mở zone → **Cache** → **Tiered Cache** rồi bật **Smart Tiered Topology**. Khi edge gần
-người chơi bị miss, Cloudflare có thể hỏi tier trung gian trước khi đọc lại từ R2.
+Mở **Caching** → **Tiered Cache** và bật **Smart Tiered Topology** để PoP tầng trên của Cloudflare gom request thay vì mỗi edge tự gọi về R2. Giữ **Cache Reserve** và **Argo Smart Routing** ở trạng thái tắt.
 
-Tắt các sản phẩm trả phí tùy chọn này:
+## Bước 15: kiểm tra hỗ trợ Range và cache HIT
 
-- Cache Reserve;
-- Argo Smart Routing.
-
-## Bước 15: xác minh cache công khai
-
-Tìm tên bundle manifest trong `README.txt` của bộ tài nguyên, sau đó gửi cùng request
-hai lần:
+Lấy tên file bundle manifest trong `README.txt` của bộ tài nguyên rồi gửi cùng một Range request hai lần:
 
 ```powershell
 $url = "https://assets.example.com/bundle/MANIFEST-FILENAME.json"
@@ -371,52 +279,33 @@ Select-String -Path headers-1.txt,headers-2.txt -Pattern `
   "HTTP/","CF-Cache-Status","Content-Range","Cache-Control"
 ```
 
-Phản hồi phải là `206 Partial Content`, bao gồm `Content-Range` và cuối cùng hiển thị
-`CF-Cache-Status: HIT`. Yêu cầu đầu tiên có thể hiển thị `MISS` trong khi Cloudflare lấp
-cache warm-up. Nếu request thứ hai chưa phải `HIT`, chờ một lát rồi thử lại trước khi
-thay đổi quy tắc.
+Kết quả phải có `206 Partial Content`, header `Content-Range` và lên `CF-Cache-Status: HIT` ở lần gọi thứ hai (hoặc thứ ba).
 
-## Yêu cầu API không được sử dụng các Cache Rule này
+## Không bao giờ cache `api.your-domain`
 
-API `api.your-domain` có dữ liệu động: login, account và score response không được cache.
-Không tạo “Cache Everything” rule cho API host. Server trả
-`Cache-Control: private, no-store` cho quyết định content bundle. Sau khi deploy, xác
-nhận API response không có Cloudflare cache `HIT`.
+Các response login, score và `/game/content_bundle` là dữ liệu động nên tuyệt đối không đặt rule "Cache Everything" lên API host. Server đã gắn sẵn `Cache-Control: private, no-store` cho các quyết định content bundle.
 
-## Cập nhật release sau
+## Khi cập nhật bản phát hành về sau
 
-- Publish bundle mới dưới filename có version mới.
-- Không ghi đè filename đang được cache một năm.
-- Nếu một đối tượng bài hát công khai phải được thay thế tại cùng một URL, hãy mở
-  **Cache** → **Cấu hình** → **Purge Cache** → **Custom Purge** và chỉ lọc URL đã thay
-  đổi.
-- Cập nhật `private/asset-manifest.json` cùng với các đối tượng riêng tư. File không được
-  khai báo trong file kê khai vẫn không thể truy cập được.
+- Luôn upload bundle mới dưới tên file version mới (`7.3.1.<N>.json` + `..._0.cb`), không ghi đè file cũ.
+- Nếu buộc phải thay một file nhạc public ở cùng URL, chỉ xóa cache đúng URL đó qua **Caching** → **Configuration** → **Purge Cache** → **Custom Purge**.
+- Luôn upload `private/asset-manifest.json` mới cùng lúc với object private mới.
 
-## Bước 16: thu hồi thông tin tải lên tạm thời
+## Bước 16: thu hồi token upload tạm thời
 
-Sau khi test upload và cache ban đầu đã pass:
+1. Vào **R2 Object Storage** → **Manage R2 API Tokens**, thu hồi `akaine-initial-upload`.
+2. Mở `%USERPROFILE%\.aws\credentials` và chỉ xóa đoạn `[akaine-r2]` (giữ nguyên các profile AWS khác nếu có).
 
-1. Mở **Bộ lưu trữ đối tượng R2** → **Quản lý mã thông báo API R2**.
-2. Thu hồi `akaine-initial-upload`.
-3. Mở `%USERPROFILE%\.aws\credentials` trong Notepad.
-4. Chỉ xóa phần `[akaine-r2]` và hai dòng chính của nó. Không xóa hồ sơ khác mà bạn sử
-   dụng cho công việc AWS không liên quan.
+Mỗi khi cần publish đợt mới, tạo token ngắn hạn mới giới hạn đúng bucket này.
 
-Tạo token ngắn hạn mới, chỉ có quyền trên bucket, khi bạn chủ động publish update. Thu
-hồi token ngay nếu nó xuất hiện trong screenshot, terminal log hoặc repository.
+## Checklist trước khi qua chương sau
 
-## Kiểm tra công việc của bạn
+- Bucket R2 có đủ `bundle/`, `songs/` và `private/`.
+- `assets.your-domain` là R2 Custom Domain ở trạng thái **Active** và `r2.dev` đã tắt.
+- Request vào `/private/*` và `/protected/songs/*` không chữ ký đều trả `403`.
+- Worker đã có đủ `AKAINE_ASSETS`, `ASSET_MANIFEST_KEY` và secret mã hóa `ASSET_SIGNING_SECRET`.
+- Request Range tới bundle trả `206` và đạt `CF-Cache-Status: HIT`.
+- Smart Tiered Cache đã bật; Cache Reserve và Argo đang tắt.
+- Token upload tạm và profile `[akaine-r2]` cục bộ đã được dọn sạch.
 
-- R2 bucket chứa `bundle/`, `songs/` và `private/`.
-- `assets.your-domain` là R2 Custom Domain đang `Active`.
-- Development URL `r2.dev` đã tắt.
-- Direct private request và unsigned protected request trả `403`.
-- Worker có R2 binding, manifest-key variable và signing secret.
-- Bundle request hỗ trợ `Range` và trở thành cache `HIT`.
-- Smart Tiered Cache đã bật.
-- Cache Reserve và Argo bị tắt.
-- Temporary upload token và local profile `akaine-r2` đã bị xóa.
-
-Tiếp theo: [Cài game server 7.3.1](05a-install-game-server.md). Chương đó kết nối
-Worker với cùng asset signing secret của server.
+Tiếp theo: [Cài game server 7.3.1](05a-install-game-server.md).
