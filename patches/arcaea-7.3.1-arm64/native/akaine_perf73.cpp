@@ -304,7 +304,7 @@ void hook_diffClosureInvoke(Addr closure, Addr* ref_ptr, uint32_t* event_ptr) {
     if (base && closure && event_ptr && *event_ptr == 2u) {
         const Addr layer = *reinterpret_cast<const Addr*>(closure + 8);
         const uint32_t diff = *reinterpret_cast<const uint32_t*>(closure + 0x10);
-        if (layer && *reinterpret_cast<const Addr*>(layer) == base + kVtSelectedSongLayer) {
+        if (diff < 3u && layer && *reinterpret_cast<const Addr*>(layer) == base + kVtSelectedSongLayer) {
             const Addr access = *reinterpret_cast<const Addr*>(layer + 0x330);
             const Addr state = access ? *reinterpret_cast<const Addr*>(access) : 0;
             const Addr song = state ? *reinterpret_cast<const Addr*>(state + 0x30) : 0;
