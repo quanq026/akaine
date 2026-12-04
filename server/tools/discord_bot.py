@@ -47,6 +47,8 @@ from discord_bot_core import (
     difficulty_name,
     format_score_arcaea,
     format_score_commas,
+    score_grade,
+    stored_potential,
     validate_memories,
     validate_password,
     validate_username,
@@ -78,6 +80,12 @@ DIFF_CHOICES = [
     app_commands.Choice(name="FTR (Future)", value=2),
     app_commands.Choice(name="BYD (Beyond)", value=3),
     app_commands.Choice(name="ETR (Eternal)", value=4),
+]
+
+WHATIF_MODE_CHOICES = [
+    app_commands.Choice(name="Safe · Played Upscores (Default)", value="safe"),
+    app_commands.Choice(name="Comfort · New Charts in Skill Zone", value="comfort"),
+    app_commands.Choice(name="Push · Skill Stretch (+CC)", value="push"),
 ]
 
 _DEFAULT_LIMITER = InteractionRateLimiter()
@@ -154,8 +162,8 @@ def build_profile_payload(
     embed.description = f"**{discord.utils.escape_markdown(profile.username)}** · `{profile.user_code}`{rank_text}"
     embed.add_field(name="Potential", value=f"**{profile.ptt}**", inline=True)
     embed.add_field(
-        name="B30 / R10",
-        value=f"`{profile.b30_avg:.2f}` / `{profile.r10_avg:.2f}`",
+        name="B50 / Top 10",
+        value=f"`{profile.b50_ptt:.2f}` / `{profile.top10_avg:.2f}`",
         inline=True,
     )
     character = f"#{profile.character_id}" if profile.character_id is not None else "—"
@@ -263,24 +271,33 @@ def top_scores_embed(
     if min_cc is not None:
         filters.append(f"CC≥{min_cc:.1f}")
     filter_lbl = f" ({', '.join(filters)})" if filters else ""
+    header = (
+        f"B50 PTT: **`{top.b50_ptt:.4f}`** · Top 10 Avg (x2): `{top.top10_avg:.3f}` · "
+        f"Floor `#50`: `{top.b50_floor:.3f}`"
+    )
     embed = discord.Embed(
         title=f"Best Scores · {top.username}{filter_lbl}",
-        description=f"B30 Avg: **`{top.b30_avg:.4f}`**",
+        description=header,
         color=BRAND_COLOR,
     )
     if not top.entries:
-        embed.description = f"B30 Avg: **`{top.b30_avg:.4f}`**\nNo scores match this filter."
+        embed.description = f"{header}\nNo scores match this filter."
     else:
         lines = []
         for e in top.entries:
             cc_lbl = _format_cc(e.constant)
-            b30_tag = f" `[B30 #{e.b30_rank}]`" if e.b30_rank else ""
+            if e.b50_rank is not None:
+                b50_tag = f" `[B50 #{e.b50_rank} · x2]`" if e.b50_rank <= 10 else f" `[B50 #{e.b50_rank}]`"
+            elif e.b30_rank is not None:
+                b50_tag = f" `[B30 #{e.b30_rank}]`"
+            else:
+                b50_tag = ""
             lines.append(
                 f"`#{e.rank}` **{discord.utils.escape_markdown(e.song_title)}** "
-                f"[{e.difficulty} {cc_lbl}]{b30_tag}\n"
+                f"[{e.difficulty} {cc_lbl}]{b50_tag}\n"
                 f"╰ `{format_score_arcaea(e.score)}` · {e.grade} · {e.clear_short} · PTT **`{e.rating:.3f}`**"
             )
-        embed.description = f"B30 Avg: **`{top.b30_avg:.4f}`**\n\n" + "\n".join(lines)
+        embed.description = f"{header}\n\n" + "\n".join(lines)
     embed.set_footer(text=f"Page {top.page}/{top.page_count} · {top.total_entries} score(s)")
     return embed
 
@@ -335,32 +352,85 @@ def compare_embed(
     return embed
 
 
+def _trim_field_lines(lines: list[str], limit: int = 1024) -> str:
+    kept: list[str] = []
+    total = 0
+    for line in lines:
+        extra = len(line) + (1 if kept else 0)
+        if total + extra > limit:
+            break
+        kept.append(line)
+        total += extra
+    return "\n".join(kept) if kept else "—"
+
+
 def whatif_summary_embed(summary: WhatIfSummary) -> discord.Embed:
+    mode_labels = {
+        "safe": ("🟢 Safe · Played Upscores", SUCCESS_COLOR),
+        "comfort": ("🟡 Comfort · New in Zone", INFO_COLOR),
+        "push": ("🔴 Push · Skill Stretch (+CC)", BRAND_COLOR),
+    }
+    mode_lbl, color = mode_labels.get(summary.mode, ("🟢 Safe · Played Upscores", INFO_COLOR))
+    pool_lbl = "All (+Fan)" if summary.include_custom else "Official"
+    goal_disp = f"{summary.goal_ptt:.2f}" if abs(summary.goal_ptt * 100 - round(summary.goal_ptt * 100)) < 1e-4 else f"{summary.goal_ptt:.4f}"
+
     embed = discord.Embed(
         title=f"What-If & Farm Guide · {summary.username}",
-        color=INFO_COLOR,
+        color=color,
     )
     embed.description = (
-        f"Profile PTT: **`{summary.ptt}`** · B30 Avg: **`{summary.b30_avg:.4f}`** ({summary.b30_count}/30)\n"
-        f"B30 Ceiling `#1`: `{summary.b30_ceiling:.4f}` · Floor `#30`: `{summary.b30_floor:.4f}` · R10 Avg: `{summary.r10_avg:.4f}`\n"
-        "Tip: `+0.01 B30` requires `+0.30` play rating above your floor (or current B30 entry)."
+        f"Profile PTT: **`{summary.ptt}`** · B50 PTT: **`{summary.b50_ptt:.4f}`** ({summary.b50_count}/50)\n"
+        f"Top 10 Avg (x2): `{summary.top10_avg:.3f}` · `#10`: `{summary.top10_floor:.3f}` · `#50`: `{summary.b50_floor:.3f}`\n"
+        f"Comfort Zone: **`CC ≤ {summary.comfort_cc:.1f}`** (EX max `{summary.proven_ex_ceiling:.1f}`) · "
+        f"Cap: **`≤ {summary.effective_max_cc:.1f}`** · Pool: `{pool_lbl}`\n"
+        f"Mode: **{mode_lbl}** · Goal: **`{goal_disp}`** (needs **`+{summary.raw_needed_to_goal:.4f}`** raw B50)"
     )
+
+    if summary.step_plan:
+        plan_lines: list[str] = []
+        for idx, step in enumerate(summary.step_plan, 1):
+            cur = format_score_arcaea(step.current_score) if step.current_score is not None else "New"
+            done_mark = " 🎯" if step.cumulative_ptt + 1e-9 >= summary.goal_ptt else ""
+            plan_lines.append(
+                f"{idx}. **{discord.utils.escape_markdown(step.song_title)}** "
+                f"[{step.difficulty} {step.constant:.1f}]: "
+                f"`{cur}` -> **`{format_score_arcaea(step.target_score)}`** "
+                f"(`+{step.ptt_gain:.4f}` -> **`{step.cumulative_ptt:.4f}`**{done_mark})"
+            )
+        embed.add_field(
+            name=f"Step-by-Step Plan ({len(summary.step_plan)} chart{'s' if len(summary.step_plan) != 1 else ''})",
+            value=_trim_field_lines(plan_lines),
+            inline=False,
+        )
+
     if not summary.recommendations:
         embed.add_field(
             name="Recommended charts",
-            value="No obvious improvement targets found yet. Play more charts or specify `/whatif song:<name>`.",
+            value=(
+                "No comfort targets fit this cap/mode yet. Try switching to **Comfort (New)**, "
+                "clicking **Auto CC**, or running `/whatif song:<name>`."
+            ),
             inline=False,
         )
     else:
-        lines = []
+        lines: list[str] = []
         for idx, rec in enumerate(summary.recommendations, 1):
             cur = format_score_arcaea(rec.current_score) if rec.current_score is not None else "Unplayed"
+            fan_tag = " `[Fan]`" if rec.is_custom else ""
+            grade = score_grade(rec.target_score)
             lines.append(
-                f"{idx}. **{discord.utils.escape_markdown(rec.song_title)}** [{rec.difficulty} {rec.constant:.1f}]\n"
-                f"   `{cur}` -> **`{format_score_arcaea(rec.target_score)}`** "
-                f"(PTT `{rec.projected_rating:.2f}`, B30 **+{rec.b30_gain:.4f}**)"
+                f"{idx}. **{discord.utils.escape_markdown(rec.song_title)}** "
+                f"[{rec.difficulty} {rec.constant:.1f}]{fan_tag}\n"
+                f"╰ `{cur}` -> **`{format_score_arcaea(rec.target_score)}`** ({grade}) · "
+                f"**+{rec.b50_gain:.4f}** · `{rec.b50_slot_tag}` · {rec.reason}"
             )
-        embed.add_field(name="Top 5 PTT farm targets", value="\n".join(lines), inline=False)
+        embed.add_field(name="Top 5 Comfort Targets", value=_trim_field_lines(lines), inline=False)
+
+    footer_bits = ["Arcaea 7.3.1 B50 (Top 10 x2 + #11–50)"]
+    if summary.fallback_used:
+        footer_bits.append("Includes comfort new-chart backfill")
+    footer_bits.append("Pick a chart below to simulate exact scores")
+    embed.set_footer(text=" · ".join(footer_bits))
     return embed
 
 
@@ -374,30 +444,61 @@ def whatif_chart_embed(res: WhatIfChartResult) -> discord.Embed:
         if res.current_pb is not None
         else "Unplayed"
     )
+    if res.b50_rank is not None:
+        rank_txt = (
+            f"**Top 10 (x2) #{res.b50_rank}**"
+            if res.b50_rank <= 10
+            else f"**B50 #{res.b50_rank}** (1x)"
+        )
+    else:
+        rank_txt = "Outside B50"
+
+    enter_b50 = (
+        f"`{format_score_arcaea(res.score_to_enter_b50)}`"
+        if res.score_to_enter_b50 is not None
+        else "Not reachable"
+    )
+    enter_t10 = (
+        f"`{format_score_arcaea(res.score_to_enter_top10)}`"
+        if res.score_to_enter_top10 is not None
+        else "Not reachable"
+    )
     lines = [
-        f"Player: **{discord.utils.escape_markdown(res.username)}** · B30 Avg: `{res.b30_avg:.4f}` · Floor: `{res.b30_floor:.4f}`",
+        f"Player: **{discord.utils.escape_markdown(res.username)}** · B50 PTT: **`{res.b50_ptt:.4f}`** · Slot: {rank_txt}",
+        f"Top 10 Floor `#10`: `{res.top10_floor:.3f}` · B50 Floor `#50`: `{res.b50_floor:.3f}`",
         f"Current PB: {pb_txt} · Max possible PTT: `{res.constant + 2.0:.2f}` (PM)",
-        "Enter B30 score: "
-        + (f"`{format_score_arcaea(res.score_to_enter_b30)}`" if res.score_to_enter_b30 is not None else "Not reachable"),
+        f"Enter B50 (`#50`): {enter_b50} · Enter Top 10 (x2): {enter_t10}",
     ]
     milestone_lines = []
     for label, needed in res.milestones:
         milestone_lines.append(
-            f"• **{label} B30**: "
-            + (f"`{format_score_arcaea(needed)}`" if needed is not None else "Exceeds PM (`10'000'000`)")
+            f"• **{label}**: "
+            + (
+                f"`{format_score_arcaea(needed)}` ({score_grade(needed)})"
+                if needed is not None
+                else "Exceeds PM (`10'000'000`)"
+            )
         )
     embed.description = "\n".join(lines)
     embed.add_field(name="Score targets on this chart", value="\n".join(milestone_lines), inline=False)
-    if res.simulated_score is not None and res.simulated_rating is not None and res.simulated_new_b30 is not None:
-        delta = res.simulated_b30_delta or 0.0
+    if res.simulated_score is not None and res.simulated_rating is not None and res.simulated_new_b50 is not None:
+        delta = res.simulated_b50_delta or 0.0
+        old_badge = stored_potential(res.b50_ptt) / 100.0
+        new_badge = stored_potential(res.simulated_new_b50) / 100.0
+        badge_note = (
+            f" · Badge **`{old_badge:.2f}` -> `{new_badge:.2f}`** 🎯"
+            if new_badge > old_badge + 1e-9
+            else f" · Badge `{new_badge:.2f}`"
+        )
         embed.add_field(
-            name=f"Simulation at {format_score_arcaea(res.simulated_score)}",
+            name=f"Simulation at {format_score_arcaea(res.simulated_score)} ({score_grade(res.simulated_score)})",
             value=(
                 f"Play PTT: **`{res.simulated_rating:.4f}`**\n"
-                f"New B30 Avg: **`{res.simulated_new_b30:.4f}`** (`{delta:+.4f}`)"
+                f"New B50 PTT: **`{res.simulated_new_b50:.4f}`** (`{delta:+.4f}`){badge_note}"
             ),
             inline=False,
         )
+    embed.set_footer(text="Arcaea 7.3.1 B50 · Top 10 counts 2x (/30), #11–50 counts 1x (/60)")
     return embed
 
 
@@ -530,7 +631,7 @@ def help_embed_for_category(category: str) -> discord.Embed:
         embed = discord.Embed(title="Demiurge · Play & Scores", color=BRAND_COLOR)
         embed.add_field(
             name="/rs · /recent",
-            value="Rich recent score card (up to 30 plays) with Prev/Next, Compare, Chart LB, and B30 buttons.",
+            value="Rich recent score card (up to 30 plays) with Prev/Next, Compare, Chart LB, B30, and What-If buttons.",
             inline=False,
         )
         embed.add_field(
@@ -552,13 +653,16 @@ def help_embed_for_category(category: str) -> discord.Embed:
     if category == "ptt":
         embed = discord.Embed(title="Demiurge · PTT & Progress", color=INFO_COLOR)
         embed.add_field(
-            name="/whatif [song] [diff] [target_score]",
-            value="Analyze B30 floor/ceiling + top 5 farm charts, or simulate exact score targets for `+0.01/+0.02/+0.05` B30.",
+            name="/whatif [song] [diff] [target_score] [target_ptt] [max_cc] [mode]",
+            value=(
+                "7.3.1 B50 comfort-zone farm coach (Safe Upscore / Comfort New / Push +CC, hard `max_cc` cap, "
+                "multi-chart step plan) or exact single-chart PTT milestone simulator."
+            ),
             inline=False,
         )
         embed.add_field(
             name="/top [diff] [min_cc]",
-            value="Browse your Best scores with pagination and difficulty / constant filters.",
+            value="Browse your Best 50 scores (`Top 10 x2` + `#11–50`) with pagination and difficulty / constant filters.",
             inline=False,
         )
         embed.add_field(
@@ -581,7 +685,7 @@ def help_embed_for_category(category: str) -> discord.Embed:
         )
         embed.add_field(
             name="/random [min_cc] [max_cc] [diff]",
-            value="Pick a random chart in your target constant range with a Roll Again button.",
+            value="Pick a random chart (auto-matched to your comfort zone when range is omitted) with Easier/Harder/What-If buttons.",
             inline=False,
         )
         embed.add_field(name="/ranking", value="Server Potential leaderboard.", inline=False)
@@ -835,6 +939,24 @@ async def _send_caller_score_card(
     await interaction.followup.send(file=_score_card_file(card, png), view=view)
 
 
+async def _send_caller_whatif_chart(
+    bot: LygusBot,
+    interaction: discord.Interaction,
+    song_id: str,
+    diff_id: int,
+) -> None:
+    caller_accounts = await asyncio.to_thread(bot.repository.list_accounts, interaction.user.id)
+    if not caller_accounts:
+        raise AccountNotFound("Use `/create` or `/link` first.")
+    uid = caller_accounts[0].user_id
+    res = await asyncio.to_thread(
+        bot.repository.simulate_whatif_chart, uid, song_id, diff_id, None
+    )
+    bot.remember_chart(interaction.channel_id, res.chart.song_id, res.difficulty_id)
+    view = WhatIfChartView(bot, interaction.user.id, uid, res)
+    await interaction.followup.send(embed=whatif_chart_embed(res), view=view)
+
+
 class RecentScoreView(GuardedView):
     def __init__(
         self,
@@ -877,15 +999,15 @@ class RecentScoreView(GuardedView):
             attachments=[_score_card_file(card, png)], view=replacement
         )
 
-    @discord.ui.button(emoji="◀", style=discord.ButtonStyle.secondary, custom_id="demiurge-rs-prev")
+    @discord.ui.button(emoji="◀", style=discord.ButtonStyle.secondary, custom_id="demiurge-rs-prev", row=0)
     async def prev_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._turn_page(interaction, self.index - 1)
 
-    @discord.ui.button(emoji="▶", style=discord.ButtonStyle.secondary, custom_id="demiurge-rs-next")
+    @discord.ui.button(emoji="▶", style=discord.ButtonStyle.secondary, custom_id="demiurge-rs-next", row=0)
     async def next_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._turn_page(interaction, self.index + 1)
 
-    @discord.ui.button(label="Compare", emoji="⚔", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Compare", emoji="⚔", style=discord.ButtonStyle.primary, row=0)
     async def compare_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(thinking=True)
         try:
@@ -893,7 +1015,7 @@ class RecentScoreView(GuardedView):
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
-    @discord.ui.button(label="Chart LB", emoji="🏆", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Chart LB", emoji="🏆", style=discord.ButtonStyle.secondary, row=0)
     async def lb_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(thinking=True)
         try:
@@ -903,7 +1025,7 @@ class RecentScoreView(GuardedView):
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
-    @discord.ui.button(label="B30", emoji="📊", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="B30", emoji="📊", style=discord.ButtonStyle.secondary, row=0)
     async def b30_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(thinking=True)
         try:
@@ -912,6 +1034,16 @@ class RecentScoreView(GuardedView):
                 run_b30, self.bot.settings, profile.user_code, profile.username
             )
             await interaction.followup.send(file=discord.File(output))
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @discord.ui.button(label="What-If", emoji="🎯", style=discord.ButtonStyle.secondary, row=1)
+    async def whatif_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.defer(thinking=True)
+        try:
+            await _send_caller_whatif_chart(
+                self.bot, interaction, self.current_card.song_id, self.current_card.difficulty_id
+            )
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
@@ -926,7 +1058,7 @@ class ScoreCardView(GuardedView):
         self.card = card
         self.target_user_id = target_user_id
 
-    @discord.ui.button(label="Compare", emoji="⚔", style=discord.ButtonStyle.primary)
+    @discord.ui.button(label="Compare", emoji="⚔", style=discord.ButtonStyle.primary, row=0)
     async def compare_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(thinking=True)
         try:
@@ -934,7 +1066,7 @@ class ScoreCardView(GuardedView):
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
-    @discord.ui.button(label="Chart LB", emoji="🏆", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Chart LB", emoji="🏆", style=discord.ButtonStyle.secondary, row=0)
     async def lb_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(thinking=True)
         try:
@@ -944,7 +1076,7 @@ class ScoreCardView(GuardedView):
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
-    @discord.ui.button(label="Song Info", emoji="ℹ", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Song Info", emoji="ℹ", style=discord.ButtonStyle.secondary, row=0)
     async def info_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(thinking=True)
         try:
@@ -955,6 +1087,16 @@ class ScoreCardView(GuardedView):
                 await interaction.followup.send(embed=embed, file=jfile, view=view)
             else:
                 await interaction.followup.send(embed=embed, view=view)
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @discord.ui.button(label="What-If", emoji="🎯", style=discord.ButtonStyle.secondary, row=0)
+    async def whatif_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.defer(thinking=True)
+        try:
+            await _send_caller_whatif_chart(
+                self.bot, interaction, self.card.song_id, self.card.difficulty_id
+            )
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
@@ -1101,6 +1243,333 @@ class SongInfoView(GuardedView):
             await handle_interaction_error(interaction, error)
 
 
+class WhatIfRecSelect(discord.ui.Select):
+    def __init__(self, parent: "WhatIfSummaryView") -> None:
+        self.parent_view = parent
+        options = [
+            discord.SelectOption(
+                label=f"{idx}. {rec.song_title} [{rec.difficulty} {rec.constant:.1f}]"[:100],
+                value=f"{rec.song_id}|{rec.difficulty_id}"[:100],
+                description=(
+                    f"Target {format_score_arcaea(rec.target_score)} (+{rec.b50_gain:.4f} B50 · {rec.b50_slot_tag})"
+                )[:100],
+            )
+            for idx, rec in enumerate(parent.summary.recommendations[:25], 1)
+        ]
+        super().__init__(placeholder="Inspect a recommended chart's exact milestones...", options=options, row=0)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        try:
+            raw = self.values[0]
+            song_id, _, diff_s = raw.rpartition("|")
+            diff_id = int(diff_s)
+            rec = next(
+                (
+                    r
+                    for r in self.parent_view.summary.recommendations
+                    if r.song_id == song_id and r.difficulty_id == diff_id
+                ),
+                None,
+            )
+            res = await asyncio.to_thread(
+                self.parent_view.bot.repository.simulate_whatif_chart,
+                self.parent_view.target_user_id,
+                song_id,
+                diff_id,
+                rec.target_score if rec else None,
+            )
+            self.parent_view.bot.remember_chart(interaction.channel_id, res.chart.song_id, res.difficulty_id)
+            back_state = {
+                "mode": self.parent_view.mode,
+                "max_cc": self.parent_view.max_cc,
+                "target_ptt": self.parent_view.target_ptt,
+                "difficulty": self.parent_view.difficulty,
+                "include_custom": self.parent_view.include_custom,
+            }
+            view = WhatIfChartView(
+                self.parent_view.bot,
+                self.parent_view.owner_id,
+                self.parent_view.target_user_id,
+                res,
+                back_state=back_state,
+            )
+            await interaction.response.edit_message(embed=whatif_chart_embed(res), view=view)
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+
+class WhatIfSummaryView(OwnerView):
+    def __init__(
+        self,
+        bot: LygusBot,
+        owner_id: int,
+        target_user_id: int,
+        summary: WhatIfSummary,
+        *,
+        mode: Optional[str] = None,
+        max_cc: Optional[float] = None,
+        target_ptt: Optional[float] = None,
+        difficulty: Optional[int] = None,
+        include_custom: Optional[bool] = None,
+    ) -> None:
+        super().__init__(owner_id)
+        self.bot = bot
+        self.target_user_id = target_user_id
+        self.summary = summary
+        self.mode = mode or summary.mode
+        self.max_cc = max_cc
+        self.target_ptt = target_ptt
+        self.difficulty = difficulty
+        self.include_custom = include_custom
+        if summary.recommendations:
+            self.add_item(WhatIfRecSelect(self))
+        self._sync_styles()
+
+    def _sync_styles(self) -> None:
+        for child in self.children:
+            if not isinstance(child, discord.ui.Button):
+                continue
+            cid = child.custom_id
+            if cid == "demiurge-whatif-mode-safe":
+                child.style = discord.ButtonStyle.success if self.mode == "safe" else discord.ButtonStyle.secondary
+            elif cid == "demiurge-whatif-mode-comfort":
+                child.style = discord.ButtonStyle.primary if self.mode == "comfort" else discord.ButtonStyle.secondary
+            elif cid == "demiurge-whatif-mode-push":
+                child.style = discord.ButtonStyle.danger if self.mode == "push" else discord.ButtonStyle.secondary
+            elif cid == "demiurge-whatif-toggle-pool":
+                child.label = "All (+Fan)" if self.summary.include_custom else "Official"
+                child.disabled = not self.summary.has_custom_catalogue
+            elif cid == "demiurge-whatif-goal-next":
+                child.style = discord.ButtonStyle.primary if self.target_ptt is None else discord.ButtonStyle.secondary
+            elif cid == "demiurge-whatif-goal-02":
+                child.style = (
+                    discord.ButtonStyle.primary
+                    if (self.target_ptt is not None and abs(self.target_ptt - 0.02) < 1e-6)
+                    else discord.ButtonStyle.secondary
+                )
+            elif cid == "demiurge-whatif-goal-05":
+                child.style = (
+                    discord.ButtonStyle.primary
+                    if (self.target_ptt is not None and abs(self.target_ptt - 0.05) < 1e-6)
+                    else discord.ButtonStyle.secondary
+                )
+            elif cid == "demiurge-whatif-cap-reset":
+                child.disabled = self.max_cc is None
+
+    async def _reload(
+        self,
+        interaction: discord.Interaction,
+        *,
+        mode: Optional[str] = None,
+        max_cc: Optional[float] | object = ...,
+        target_ptt: Optional[float] | object = ...,
+        include_custom: Optional[bool] | object = ...,
+    ) -> None:
+        new_mode = self.mode if mode is None else mode
+        new_max_cc = self.max_cc if max_cc is ... else max_cc
+        new_target_ptt = self.target_ptt if target_ptt is ... else target_ptt
+        new_custom = self.include_custom if include_custom is ... else include_custom
+        try:
+            updated = await asyncio.to_thread(
+                self.bot.repository.get_whatif_summary,
+                self.target_user_id,
+                mode=new_mode,
+                max_cc=new_max_cc,
+                target_ptt=new_target_ptt,
+                difficulty=self.difficulty,
+                include_custom=new_custom,
+            )
+            replacement = WhatIfSummaryView(
+                self.bot,
+                self.owner_id,
+                self.target_user_id,
+                updated,
+                mode=new_mode,
+                max_cc=new_max_cc,
+                target_ptt=new_target_ptt,
+                difficulty=self.difficulty,
+                include_custom=new_custom,
+            )
+            await interaction.response.edit_message(
+                embed=whatif_summary_embed(updated), view=replacement
+            )
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @discord.ui.button(label="Safe", emoji="🟢", style=discord.ButtonStyle.success, custom_id="demiurge-whatif-mode-safe", row=1)
+    async def safe_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._reload(interaction, mode="safe")
+
+    @discord.ui.button(label="Comfort", emoji="🟡", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-mode-comfort", row=1)
+    async def comfort_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._reload(interaction, mode="comfort")
+
+    @discord.ui.button(label="Push (+CC)", emoji="🔴", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-mode-push", row=1)
+    async def push_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._reload(interaction, mode="push")
+
+    @discord.ui.button(label="Official", emoji="🎵", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-toggle-pool", row=1)
+    async def pool_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._reload(interaction, include_custom=not self.summary.include_custom)
+
+    @discord.ui.button(label="Next Badge", emoji="🎯", style=discord.ButtonStyle.primary, custom_id="demiurge-whatif-goal-next", row=2)
+    async def goal_next_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._reload(interaction, target_ptt=None)
+
+    @discord.ui.button(label="+0.02", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-goal-02", row=2)
+    async def goal_02_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._reload(interaction, target_ptt=0.02)
+
+    @discord.ui.button(label="+0.05", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-goal-05", row=2)
+    async def goal_05_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._reload(interaction, target_ptt=0.05)
+
+    @discord.ui.button(label="CC -0.3", emoji="⬇", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-cap-down", row=2)
+    async def cap_down_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        lower = max(1.0, round(self.summary.effective_max_cc - 0.3, 1))
+        await self._reload(interaction, max_cc=lower)
+
+    @discord.ui.button(label="Auto CC", emoji="↺", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-cap-reset", row=2)
+    async def cap_reset_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._reload(interaction, max_cc=None)
+
+
+class WhatIfDiffSelect(discord.ui.Select):
+    def __init__(self, parent: "WhatIfChartView") -> None:
+        self.parent_view = parent
+        options = [
+            discord.SelectOption(
+                label=f"{difficulty_name(diff_id)} {cc:.1f}"[:100],
+                value=str(diff_id),
+                default=(diff_id == parent.result.difficulty_id),
+            )
+            for diff_id, cc in sorted(parent.result.chart.constants.items())
+        ]
+        super().__init__(placeholder="Switch chart difficulty", options=options[:25], row=0)
+
+    async def callback(self, interaction: discord.Interaction) -> None:
+        await self.parent_view.simulate(interaction, diff_id=int(self.values[0]), score=self.parent_view.result.simulated_score)
+
+
+class WhatIfChartView(OwnerView):
+    def __init__(
+        self,
+        bot: LygusBot,
+        owner_id: int,
+        target_user_id: int,
+        result: WhatIfChartResult,
+        *,
+        back_state: Optional[dict] = None,
+    ) -> None:
+        super().__init__(owner_id)
+        self.bot = bot
+        self.target_user_id = target_user_id
+        self.result = result
+        self.back_state = back_state
+        if len(result.chart.constants) > 1:
+            self.add_item(WhatIfDiffSelect(self))
+        if back_state is None:
+            self.remove_item(self.back_button)
+
+    async def simulate(
+        self,
+        interaction: discord.Interaction,
+        *,
+        diff_id: Optional[int] = None,
+        score: Optional[int] = None,
+    ) -> None:
+        target_diff = self.result.difficulty_id if diff_id is None else diff_id
+        try:
+            updated = await asyncio.to_thread(
+                self.bot.repository.simulate_whatif_chart,
+                self.target_user_id,
+                self.result.chart.song_id,
+                target_diff,
+                score,
+            )
+            self.bot.remember_chart(interaction.channel_id, updated.chart.song_id, updated.difficulty_id)
+            replacement = WhatIfChartView(
+                self.bot,
+                self.owner_id,
+                self.target_user_id,
+                updated,
+                back_state=self.back_state,
+            )
+            await interaction.response.edit_message(
+                embed=whatif_chart_embed(updated), view=replacement
+            )
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @discord.ui.button(label="EX 9.80M", style=discord.ButtonStyle.secondary, row=1)
+    async def sim_980(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.simulate(interaction, score=9_800_000)
+
+    @discord.ui.button(label="9.85M", style=discord.ButtonStyle.secondary, row=1)
+    async def sim_985(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.simulate(interaction, score=9_850_000)
+
+    @discord.ui.button(label="EX+ 9.90M", style=discord.ButtonStyle.primary, row=1)
+    async def sim_990(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.simulate(interaction, score=9_900_000)
+
+    @discord.ui.button(label="9.95M", style=discord.ButtonStyle.secondary, row=1)
+    async def sim_995(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.simulate(interaction, score=9_950_000)
+
+    @discord.ui.button(label="PM", style=discord.ButtonStyle.success, row=1)
+    async def sim_pm(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self.simulate(interaction, score=10_000_000)
+
+    @discord.ui.button(label="Farm Guide", emoji="⬅", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-back", row=2)
+    async def back_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        state = self.back_state or {}
+        try:
+            summary = await asyncio.to_thread(
+                self.bot.repository.get_whatif_summary,
+                self.target_user_id,
+                mode=state.get("mode", "safe"),
+                max_cc=state.get("max_cc"),
+                target_ptt=state.get("target_ptt"),
+                difficulty=state.get("difficulty"),
+                include_custom=state.get("include_custom"),
+            )
+            view = WhatIfSummaryView(
+                self.bot,
+                self.owner_id,
+                self.target_user_id,
+                summary,
+                mode=state.get("mode", "safe"),
+                max_cc=state.get("max_cc"),
+                target_ptt=state.get("target_ptt"),
+                difficulty=state.get("difficulty"),
+                include_custom=state.get("include_custom"),
+            )
+            await interaction.response.edit_message(embed=whatif_summary_embed(summary), view=view)
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @discord.ui.button(label="Chart LB", emoji="🏆", style=discord.ButtonStyle.secondary, row=2)
+    async def lb_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.defer(thinking=True)
+        try:
+            await _send_chart_lb(
+                self.bot, interaction, self.result.chart.song_id, self.result.difficulty_id
+            )
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @discord.ui.button(label="My Score", emoji="⚔", style=discord.ButtonStyle.secondary, row=2)
+    async def my_score_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.defer(thinking=True)
+        try:
+            await _send_caller_score_card(
+                self.bot, interaction, self.result.chart.song_id, self.result.difficulty_id
+            )
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+
 class RandomChartView(GuardedView):
     def __init__(
         self,
@@ -1111,6 +1580,8 @@ class RandomChartView(GuardedView):
         min_cc: float,
         max_cc: float,
         diff_filter: Optional[int],
+        *,
+        include_custom: bool = True,
     ) -> None:
         super().__init__(timeout=600)
         self.bot = bot
@@ -1120,20 +1591,33 @@ class RandomChartView(GuardedView):
         self.min_cc = min_cc
         self.max_cc = max_cc
         self.diff_filter = diff_filter
+        self.include_custom = include_custom
 
-    @discord.ui.button(label="Roll Again", emoji="🎲", style=discord.ButtonStyle.primary)
-    async def reroll_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+    async def _roll_range(self, interaction: discord.Interaction, lo: float, hi: float) -> None:
         if interaction.user.id != self.owner_id:
             await send_ephemeral(interaction, content="Run `/random` to roll your own chart.")
             return
         await interaction.response.defer()
         try:
-            chart, diff_id, const = await asyncio.to_thread(
-                self.bot.repository.get_random_chart,
-                min_cc=self.min_cc,
-                max_cc=self.max_cc,
-                difficulty=self.diff_filter,
-            )
+            try:
+                chart, diff_id, const = await asyncio.to_thread(
+                    self.bot.repository.get_random_chart,
+                    min_cc=lo,
+                    max_cc=hi,
+                    difficulty=self.diff_filter,
+                    include_custom=self.include_custom,
+                )
+            except AccountNotFound:
+                if not self.include_custom:
+                    chart, diff_id, const = await asyncio.to_thread(
+                        self.bot.repository.get_random_chart,
+                        min_cc=lo,
+                        max_cc=hi,
+                        difficulty=self.diff_filter,
+                        include_custom=True,
+                    )
+                else:
+                    raise
             viewer_uid = await _resolve_viewer_user_id(self.bot, interaction.user.id)
             caller_pb: Optional[ScoreCardData] = None
             if viewer_uid is not None:
@@ -1146,7 +1630,14 @@ class RandomChartView(GuardedView):
             self.bot.remember_chart(interaction.channel_id, chart.song_id, diff_id)
             embed, jfile = build_random_payload(chart, diff_id, const, caller_pb)
             replacement = RandomChartView(
-                self.bot, self.owner_id, chart, diff_id, self.min_cc, self.max_cc, self.diff_filter
+                self.bot,
+                self.owner_id,
+                chart,
+                diff_id,
+                lo,
+                hi,
+                self.diff_filter,
+                include_custom=self.include_custom,
             )
             kwargs: dict = {"embed": embed, "view": replacement}
             kwargs["attachments"] = [jfile] if jfile is not None else []
@@ -1154,7 +1645,31 @@ class RandomChartView(GuardedView):
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
-    @discord.ui.button(label="Chart LB", emoji="🏆", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="Roll Again", emoji="🎲", style=discord.ButtonStyle.primary, row=0)
+    async def reroll_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await self._roll_range(interaction, self.min_cc, self.max_cc)
+
+    @discord.ui.button(label="Easier (-0.5)", emoji="🔉", style=discord.ButtonStyle.secondary, row=0)
+    async def easier_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        lo = max(1.0, round(self.min_cc - 0.5, 1))
+        hi = max(lo, round(self.max_cc - 0.5, 1))
+        await self._roll_range(interaction, lo, hi)
+
+    @discord.ui.button(label="Harder (+0.5)", emoji="🔊", style=discord.ButtonStyle.secondary, row=0)
+    async def harder_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        hi = min(15.0, round(self.max_cc + 0.5, 1))
+        lo = min(hi, round(self.min_cc + 0.5, 1))
+        await self._roll_range(interaction, lo, hi)
+
+    @discord.ui.button(label="What-If", emoji="🎯", style=discord.ButtonStyle.secondary, row=1)
+    async def whatif_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        await interaction.response.defer(thinking=True)
+        try:
+            await _send_caller_whatif_chart(self.bot, interaction, self.chart.song_id, self.diff_id)
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @discord.ui.button(label="Chart LB", emoji="🏆", style=discord.ButtonStyle.secondary, row=1)
     async def lb_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(thinking=True)
         try:
@@ -1162,7 +1677,7 @@ class RandomChartView(GuardedView):
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
-    @discord.ui.button(label="My Score", emoji="⚔", style=discord.ButtonStyle.secondary)
+    @discord.ui.button(label="My Score", emoji="⚔", style=discord.ButtonStyle.secondary, row=1)
     async def my_score_button(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await interaction.response.defer(thinking=True)
         try:
@@ -2285,36 +2800,67 @@ def build_bot(settings: BotSettings) -> LygusBot:
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
-    @bot.tree.command(name="whatif", description="Simulate PTT targets on a chart or get B30 farm suggestions")
+    @bot.tree.command(
+        name="whatif",
+        description="Simulate 7.3.1 B50 PTT targets on a chart or get comfort-zone farm guidance",
+    )
     @app_commands.describe(
-        song="Optional song to simulate; omit for B30 overview + farm suggestions",
+        song="Optional song to simulate; omit for personalized B50 comfort farm guide",
         difficulty="Chart difficulty",
-        target_score="Optional hypothetical score (0–10,005,000)",
+        target_score="Optional hypothetical score (0–10,005,000, when simulating a song)",
+        target_ptt="Optional target PTT or gain (e.g. 10.00 or 0.02 for +0.02)",
+        max_cc="Optional hard chart constant cap (e.g. 9.6 to exclude 9+ and above)",
+        mode="Recommendation style: Safe (upscores), Comfort (new in zone), or Push (+CC)",
     )
     @app_commands.autocomplete(song=song_autocomplete)
-    @app_commands.choices(difficulty=DIFF_CHOICES)
+    @app_commands.choices(difficulty=DIFF_CHOICES, mode=WHATIF_MODE_CHOICES)
     async def whatif_command(
         interaction: discord.Interaction,
         song: Optional[str] = None,
         difficulty: Optional[app_commands.Choice[int]] = None,
         target_score: Optional[app_commands.Range[int, 0, 10005000]] = None,
+        target_ptt: Optional[app_commands.Range[float, 0.01, 15.0]] = None,
+        max_cc: Optional[app_commands.Range[float, 1.0, 15.0]] = None,
+        mode: Optional[app_commands.Choice[str]] = None,
     ) -> None:
         await interaction.response.defer(thinking=True)
         try:
             user_id, _ = await resolve_target_user(bot, interaction, None, None)
+            diff_val = _diff_value(difficulty)
             if not song:
-                summary = await asyncio.to_thread(bot.repository.get_whatif_summary, user_id)
-                await interaction.followup.send(embed=whatif_summary_embed(summary))
+                mode_val = (mode.value if isinstance(mode, app_commands.Choice) else mode) or "safe"
+                max_cc_val = float(max_cc) if max_cc is not None else None
+                target_ptt_val = float(target_ptt) if target_ptt is not None else None
+                summary = await asyncio.to_thread(
+                    bot.repository.get_whatif_summary,
+                    user_id,
+                    mode=mode_val,
+                    max_cc=max_cc_val,
+                    target_ptt=target_ptt_val,
+                    difficulty=diff_val,
+                )
+                view = WhatIfSummaryView(
+                    bot,
+                    interaction.user.id,
+                    user_id,
+                    summary,
+                    mode=mode_val,
+                    max_cc=max_cc_val,
+                    target_ptt=target_ptt_val,
+                    difficulty=diff_val,
+                )
+                await interaction.followup.send(embed=whatif_summary_embed(summary), view=view)
                 return
             res = await asyncio.to_thread(
                 bot.repository.simulate_whatif_chart,
                 user_id,
                 song,
-                _diff_value(difficulty),
+                diff_val,
                 int(target_score) if target_score is not None else None,
             )
             bot.remember_chart(interaction.channel_id, res.chart.song_id, res.difficulty_id)
-            await interaction.followup.send(embed=whatif_chart_embed(res))
+            view = WhatIfChartView(bot, interaction.user.id, user_id, res)
+            await interaction.followup.send(embed=whatif_chart_embed(res), view=view)
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
@@ -2364,28 +2910,65 @@ def build_bot(settings: BotSettings) -> LygusBot:
         except Exception as error:
             await handle_interaction_error(interaction, error)
 
-    @bot.tree.command(name="random", description="Roll a random chart by constant range")
+    @bot.tree.command(name="random", description="Roll a random chart (auto-matched to your comfort zone if omitted)")
     @app_commands.describe(
-        min_cc="Minimum constant (default 8.0)",
-        max_cc="Maximum constant (default 11.5)",
+        min_cc="Minimum constant (omit to match your comfort zone)",
+        max_cc="Maximum constant (omit to match your comfort zone)",
         difficulty="Optional difficulty filter",
     )
     @app_commands.choices(difficulty=DIFF_CHOICES)
     async def random_command(
         interaction: discord.Interaction,
-        min_cc: Optional[app_commands.Range[float, 1.0, 15.0]] = 8.0,
-        max_cc: Optional[app_commands.Range[float, 1.0, 15.0]] = 11.5,
+        min_cc: Optional[app_commands.Range[float, 1.0, 15.0]] = None,
+        max_cc: Optional[app_commands.Range[float, 1.0, 15.0]] = None,
         difficulty: Optional[app_commands.Choice[int]] = None,
     ) -> None:
         await interaction.response.defer(thinking=True)
         try:
-            lo = float(8.0 if min_cc is None else min_cc)
-            hi = float(11.5 if max_cc is None else max_cc)
-            diff_val = _diff_value(difficulty)
-            chart, diff_id, const = await asyncio.to_thread(
-                bot.repository.get_random_chart, min_cc=lo, max_cc=hi, difficulty=diff_val
-            )
             viewer_uid = await _resolve_viewer_user_id(bot, interaction.user.id)
+            auto_comfort = min_cc is None and max_cc is None
+            include_custom = True
+            if auto_comfort and viewer_uid is not None:
+                skill = await asyncio.to_thread(bot.repository.get_player_skill_profile, viewer_uid)
+                if skill.b50_count > 0:
+                    lo = max(1.0, round(skill.comfort_cc - 0.8, 1))
+                    hi = min(15.0, round(skill.proven_ex_ceiling + 0.1, 1))
+                    include_custom = False
+                else:
+                    lo, hi = 8.0, 11.0
+            elif min_cc is None and max_cc is None:
+                lo, hi = 8.0, 11.0
+            elif min_cc is None:
+                hi = float(max_cc)
+                lo = max(1.0, min(8.0, round(hi - 1.5, 1)))
+            elif max_cc is None:
+                lo = float(min_cc)
+                hi = min(15.0, max(11.5, round(lo + 1.5, 1)))
+            else:
+                lo = float(min_cc)
+                hi = float(max_cc)
+
+            diff_val = _diff_value(difficulty)
+            try:
+                chart, diff_id, const = await asyncio.to_thread(
+                    bot.repository.get_random_chart,
+                    min_cc=lo,
+                    max_cc=hi,
+                    difficulty=diff_val,
+                    include_custom=include_custom,
+                )
+            except AccountNotFound:
+                if not include_custom:
+                    include_custom = True
+                    chart, diff_id, const = await asyncio.to_thread(
+                        bot.repository.get_random_chart,
+                        min_cc=lo,
+                        max_cc=hi,
+                        difficulty=diff_val,
+                        include_custom=True,
+                    )
+                else:
+                    raise
             caller_pb: Optional[ScoreCardData] = None
             if viewer_uid is not None:
                 try:
@@ -2396,7 +2979,16 @@ def build_bot(settings: BotSettings) -> LygusBot:
                     caller_pb = None
             bot.remember_chart(interaction.channel_id, chart.song_id, diff_id)
             embed, jfile = build_random_payload(chart, diff_id, const, caller_pb)
-            view = RandomChartView(bot, interaction.user.id, chart, diff_id, lo, hi, diff_val)
+            view = RandomChartView(
+                bot,
+                interaction.user.id,
+                chart,
+                diff_id,
+                lo,
+                hi,
+                diff_val,
+                include_custom=include_custom,
+            )
             if jfile is not None:
                 await interaction.followup.send(embed=embed, file=jfile, view=view)
             else:
