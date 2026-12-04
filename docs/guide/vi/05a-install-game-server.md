@@ -135,7 +135,7 @@ sudo -u akaine nano /srv/akaine/repo/server/config.py
 - thông tin admin và một `SECRET_KEY` ngẫu nhiên mới
 - `USE_PROXY_FIX = True` (đã bật sẵn trong mẫu để rate limit đọc đúng IP client sau nginx)
 - URL R2 cho bundle (`https://assets.example.com/bundle`) và URL prefix tải từng bài
-- đúng `versionNumber` từ manifest vào `FRESH_INSTALL_APP_BUNDLE_OVERRIDES['7.3.1']` và `DYNAMIC_CLIENT_7_3_CATALOG_EPOCH`
+- đúng `versionNumber` từ manifest vào `FRESH_INSTALL_APP_BUNDLE_OVERRIDES['7.3.1']` và `DYNAMIC_CLIENT_7_3_CATALOG_EPOCH` (sau này có thể chuyển sang `BUNDLE_REGISTRY_PATH = './database/bundle/bundle_registry.json'` để phát hành delta không cần restart ở [Chương 7](07-build-release-content-bundle.md))
 - đúng mã SHA-256 của 4 file nội dung đã ghim:
 
 ```bash

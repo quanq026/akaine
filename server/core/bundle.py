@@ -149,9 +149,13 @@ class BundleParser:
     def parse(self) -> None:
         profiles = self.profile_manifest_specs()
         found_profiles = set()
+        registry_basename = os.path.basename(
+            getattr(Config, 'BUNDLE_REGISTRY_PATH', '') or 'bundle_registry.json'
+        )
         for root, dirs, files in os.walk(Constant.CONTENT_BUNDLE_FOLDER_PATH):
+            dirs[:] = [d for d in dirs if d != 'history']
             for file in files:
-                if not file.endswith('.json'):
+                if not file.endswith('.json') or file in ('bundle_registry.json', registry_basename):
                     continue
 
                 json_path = os.path.join(root, file)
@@ -446,6 +450,10 @@ class BundleDownload:
         self.client_bundle_version = None
         self.device_id = None
         self.assetset = None
+        self.request_headers = None
+
+    def set_request_headers(self, headers) -> None:
+        self.request_headers = headers
 
     def set_client_info(self, app_version: str, bundle_version: str, device_id: str = None, assetset: str = None) -> None:
         self.client_app_version = app_version
@@ -457,6 +465,16 @@ class BundleDownload:
         from copy import copy
 
         uses_current_contract(self.client_app_version)
+        registry_path = getattr(Config, 'BUNDLE_REGISTRY_PATH', '')
+        if self.client_app_version == '7.3.1' and registry_path:
+            from core.bundle_matrix import resolve_73_bundle_list
+            return resolve_73_bundle_list(
+                registry_path=registry_path,
+                app_version=self.client_app_version,
+                bundle_version=self.client_bundle_version,
+                device_id=self.device_id,
+                headers=self.request_headers,
+            )
         bundles: 'list[ContentBundle]' = BundleParser.get_bundles(
             self.client_app_version, self.client_bundle_version, self.device_id, self.assetset)
 

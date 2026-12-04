@@ -59,6 +59,8 @@ def game_content_bundle():
         effective_bundle_version = bundle_version
         bundle_download.set_client_info(
             app_version, effective_bundle_version, device_id, assetset)
+        if hasattr(bundle_download, 'set_request_headers'):
+            bundle_download.set_request_headers(request.headers)
         ordered_results = bundle_download.get_bundle_list()
         if (not bundle_version or bundle_version == '0.0.0') and len(ordered_results) > 1:
             ordered_results = ordered_results[:1]

@@ -31,6 +31,6 @@ jobs:
       - run: python scripts/test_vietnamese_guide.py
       - name: Run reproducible server and bot tests
         working-directory: server
-        run: python -m unittest -v tests.test_fresh_install_bundle tests.test_security_defaults tests.test_content_bundle_cache tests.test_bundle_profiles tests.test_client_7_3 tests.test_content_projection_parity tests.test_diein_world_projection tests.test_external_v1 tests.test_ptt_v7 tools.test_discord_bot tools.test_account_creation_atomic tools.test_content_policy_parity tools.test_login_password_guard
+        run: python -m unittest -v tests.test_fresh_install_bundle tests.test_security_defaults tests.test_content_bundle_cache tests.test_bundle_profiles tests.test_client_7_3 tests.test_bundle_matrix tests.test_bundle_manager_cli tests.test_content_projection_parity tests.test_diein_world_projection tests.test_external_v1 tests.test_ptt_v7 tools.test_discord_bot tools.test_account_creation_atomic tools.test_content_policy_parity tools.test_login_password_guard
       - name: Test protected asset Worker
         run: node --test cloudflare/protected-assets/worker.test.mjs

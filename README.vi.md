@@ -47,7 +47,7 @@ Toàn bộ repo này khóa chặt vào **Arcaea `7.3.1` (`1210500`, Android `arm
 | Điểm số & Potential | Gửi/kiểm tra score, lịch sử chơi, Potential Best 50 của 7.3.1 (`ptt_v7`) và bảng xếp hạng chart. |
 | Bạn bè & Cloud Sync | Danh sách bạn bè, so sánh điểm, đồng bộ save lên/xuống và chính sách mở khóa nội dung chung. |
 | World & Course Mode | Map, stamina, tiến trình, partner, level, awakening, skill partner hỗ trợ sẵn và Course Mode. |
-| Bài hát, pack & nội dung | Catalogue động, sở hữu bài/pack, cập nhật content bundle trong game, tải từng bài, mở rộng bài đích Anomaly và chart mã hóa AKFC. |
+| Bài hát, pack & nội dung | Catalogue động, sở hữu bài/pack, cập nhật content bundle full-root hoặc delta Bundle Matrix (hot-reload `bundle_registry.json`), tải từng bài, mở rộng bài đích Anomaly và chart mã hóa AKFC. |
 | Quản trị, API & Discord bot | Web admin tùy chọn (tắt mặc định), CLI tạo tài khoản, External API v1 bảo vệ bằng Bearer token và Lygus Discord bot cho liên kết tài khoản, profile, lượt chơi gần nhất, tính lộ trình B50 `/whatif` và ảnh B30/B39. |
 
 Cài đặt: [game server](docs/guide/vi/05a-install-game-server.md) ·
@@ -77,7 +77,7 @@ Hoàn thành bộ hướng dẫn, bạn sẽ có:
 - một server Ubuntu 24.04 trên Amazon Lightsail chạy sau nginx + HTTPS + Cloudflare
 - một bucket Cloudflare R2 riêng cho content bundle 7.3.1 và tài nguyên nhạc có chữ ký
 - một file APK **Akaine 7.3.1** đã vá, căn lề 16 KB, ký bằng keystore của bạn và trỏ về domain riêng
-- quy trình build/release content bundle 7.3.1 lặp lại được (`scripts/build_content_bundle.py`)
+- quy trình build/release content bundle 7.3.1 lặp lại được (`scripts/build_content_bundle.py` cho full root và `server/tools/bundle_manager.py` cho bản delta + rollback tức thì)
 - Lygus Discord bot tùy chọn cho tài khoản, ảnh B30/B39, `/whatif` B50 cùng lịch backup tự động
 
 ![Tổng quan nền tảng Akaine](docs/images/akaine-platform-overview.svg)
@@ -87,7 +87,7 @@ Hoàn thành bộ hướng dẫn, bạn sẽ có:
 - [akaine_build/](akaine_build/): Tool 1 lệnh chuẩn bị gói gốc (`prepare`) và build trọn gói APK 7.3.1 (`build`), xử lý ELF/DEX/AXML/CSB, căn lề 16 KB và ký v2/v3.
 - [patches/arcaea-7.3.1-arm64/](patches/arcaea-7.3.1-arm64/): Cây patch 7.3.1 `arm64-v8a` tự chủ gồm `lock73.json`, 14 spec tính năng, assembly gate ARM64, module C++ native, Smali và ảnh divider Mod.
 - [akaine_cli/](akaine_cli/): Bộ điều khiển ADB ngữ nghĩa trên PC cho các bản build QA bật `--with-cli --debuggable`.
-- [server/](server/): Game server Arcaea 7.3.1 đã gia cố bảo mật (`waitress` + SQLite + content policy + tool AKFC).
+- [server/](server/): Game server Arcaea 7.3.1 đã gia cố bảo mật (`waitress` + SQLite + content policy + router/CLI Bundle Matrix + tool AKFC).
 - [scripts/](scripts/): Tool build content bundle 7.3.1, tạo key/mã hóa AKFC, script build BoringSSL Android, kiểm tra máy trạm và CI guard.
 - [cloudflare/protected-assets/](cloudflare/protected-assets/): Cloudflare Worker phát file R2 theo chữ ký HMAC.
 - [server/tools/discord_bot.py](server/tools/discord_bot.py): Lygus Discord bot tùy chọn cho liên kết tài khoản, lượt chơi gần nhất, `/whatif` B50 và ảnh B30/B39.

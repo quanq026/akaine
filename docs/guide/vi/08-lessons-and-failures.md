@@ -13,7 +13,8 @@ Mọi chốt chặn trong `akaine_build`, `build_content_bundle.py` và `server/
   1. `pathToDetails` trong manifest bundle được ký bằng khóa HMAC 64 byte khác với khóa đã nhúng trong APK (`catalogue_auth`).
   2. `songs/songlist` hoặc `songs/packlist` trên server lệch so với file nằm trong bundle (`tools.check_content` sẽ chặn lỗi này trước khi restart).
   3. Ghi đè thẳng lên file bundle đang chạy trên R2 trong khi Cloudflare vẫn cache bản cũ suốt 1 năm.
-- **Cách xử lý:** Truyền đúng cùng một file `--catalogue-key` cho cả `python -m akaine_build build` lẫn `scripts/build_content_bundle.py`, luôn phát hành mỗi bản sửa dưới version `7.3.1.<N>` + alias mới, và luôn chạy `python -m tools.check_content` trước khi khởi động lại `arcaea-server.service`.
+  4. Manifest delta tự chế chỉ ghi một phần `pathToHash` thay vì toàn bộ cây file đích, hoặc dùng version 5 cụm (`7.3.1.2.1`) thay vì đúng 4 cụm (`7.3.1.21`).
+- **Cách xử lý:** Truyền đúng cùng một file `--catalogue-key` cho cả `python -m akaine_build build` lẫn `scripts/build_content_bundle.py` / `server/tools/bundle_manager.py`, chạy `bundle_manager.py verify` + `matrix-test` trước khi upload, không bao giờ ghi đè file đang chạy trên R2, và luôn chạy `python -m tools.check_content` trước khi restart `arcaea-server.service`. Nếu đã có người chơi tải nhầm bản lỗi, dùng `bundle_manager.py rollback --evacuate` ([Chương 7](07-build-release-content-bundle.md)) thay vì hạ `versionNumber`.
 
 ## 2. Giới hạn 31 byte ASCII của URL gốc API
 

@@ -16,9 +16,14 @@ class Config:
     API_TOKEN = ''
 
     BUNDLE_STRICT_MODE = True
+    # Option A (default): single full-root manifest pinned by SHA-256.
     FRESH_INSTALL_APP_BUNDLE_OVERRIDES = {'7.3.1': '7.3.1.1'}
     BUNDLE_DOWNLOAD_LINK_PREFIX_APP_OVERRIDES = {'7.3.1': 'https://assets.example.com/bundle/'}
     BUNDLE_MANIFEST_7_3_SHA256 = ''
+    # Option B (Bundle Matrix delta releases + zero-restart hot-reload; see docs/guide/07-build-release-content-bundle.md):
+    # Set BUNDLE_REGISTRY_PATH to './database/bundle/bundle_registry.json' to route 7.3.1 through bundle_registry.json
+    # instead of FRESH_INSTALL_APP_BUNDLE_OVERRIDES / BUNDLE_MANIFEST_7_3_SHA256.
+    BUNDLE_REGISTRY_PATH = ''
     SONGLIST_7_3_SHA256 = ''
     SONG_METADATA_7_3_SHA256 = ''
     DOWNLOAD_LINK_PREFIX_7_3_1 = 'https://api.example.com/download/'

@@ -6,7 +6,7 @@
 
 Để một fan chart native chơi được trọn vẹn trên Akaine 7.3.1, dữ liệu đi qua **hai tuyến đồng bộ**:
 
-1. **Tuyến danh mục & màn chọn bài (Content Bundle):** `songs/songlist`, `songs/packlist`, ảnh pack và các asset chọn bài nằm trong `songs/dl_<song_id>/` (`1080_base.jpg`, `1080_base_256.jpg`, `preview.ogg`), đóng gói vào bundle `7.3.1.<N>` mới bằng `scripts/build_content_bundle.py`.
+1. **Tuyến danh mục & màn chọn bài (Content Bundle):** `songs/songlist`, `songs/packlist`, ảnh pack và các asset chọn bài nằm trong `songs/dl_<song_id>/` (`1080_base.jpg`, `1080_base_256.jpg`, `preview.ogg`), đóng gói vào bundle `7.3.1.<N>` mới bằng `scripts/build_content_bundle.py` (full root độc lập) hoặc `server/tools/bundle_manager.py` (bản delta Bundle Matrix).
 2. **Tuyến tải từng bài (Server / R2):** `base.ogg`, `0.aff`/`1.aff`/`2.aff`/`3.aff` (tùy chọn mã hóa AKFC), các file `*.wav` hiệu ứng arc và Video BGA (`video_1080.mp4`, `video_720.mp4` hoặc `video.mp4`), khai báo trong `server/database/song_metadata.json`, bảng `chart` của `server/database/arcaea_database.db` và `private/asset-manifest.json` trên R2 (nếu dùng protected-assets Worker).
 
 ## Các tính năng fan chart có sẵn trên client 7.3.1
@@ -82,7 +82,7 @@ VALUES
 
 1. Upload thư mục nhạc tải về (`myfanchart/`) lên R2 (`private/songs/myfanchart/` nếu dùng Worker bảo vệ, hoặc `songs/myfanchart/` nếu public; hoặc `/srv/akaine/repo/server/database/songs/myfanchart/` nếu phát trực tiếp từ Lightsail).
 2. Nếu dùng Worker bảo vệ trên Cloudflare, thêm `"myfanchart": ["base.ogg", "2.aff"]` (kèm `.wav`/`.mp4` nếu có) vào `private/asset-manifest.json` rồi upload lên R2 (Worker tự nạp bản mới trong vòng 60 giây).
-3. Chép `songs/songlist`, `songs/packlist` mới và thư mục `songs/dl_myfanchart/` (`1080_base.jpg`, `1080_base_256.jpg`, `preview.ogg`) vào `$workRoot\bundle-overlay\`, build và upload bundle `7.3.1.<N>` mới lên thư mục phẳng `bundle/` trên R2 ([Chương 7](07-build-release-content-bundle.md)), rồi kiểm tra và restart server:
+3. Chép `songs/songlist`, `songs/packlist` mới và thư mục `songs/dl_myfanchart/` (`1080_base.jpg`, `1080_base_256.jpg`, `preview.ogg`) vào `$workRoot\bundle-overlay\`, rồi build và phát hành bản `7.3.1.<N>` mới theo [Chương 7](07-build-release-content-bundle.md) (full root độc lập hoặc delta nhỏ qua Bundle Matrix). Đồng bộ `songlist` / `packlist` / `song_metadata.json` cùng mã SHA-256 trong `config.py` trên server, rồi kiểm tra và restart server:
 
 ```bash
 cd /srv/akaine/repo/server

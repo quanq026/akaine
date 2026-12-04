@@ -37,14 +37,23 @@ def main():
             raise ValueError('Copy and fill config.7.3.1.example.py first.')
         validate_runtime_config()
         BundleParser()
-        bundle, = BundleParser.get_bundles('7.3.1', '0.0.0')
+        registry_path = getattr(Config, 'BUNDLE_REGISTRY_PATH', '')
+        if registry_path:
+            from core.bundle_matrix import resolve_73_bundle_list
+            bundles = resolve_73_bundle_list(registry_path, '7.3.1', '0.0.0')
+            if len(bundles) != 1:
+                raise ValueError('Bundle registry did not resolve a 7.3.1 root bundle.')
+            bundle_summary = f"{bundles[0]['contentBundleVersion']} (matrix)"
+        else:
+            bundle, = BundleParser.get_bundles('7.3.1', '0.0.0')
+            bundle_summary = bundle.version
         DownloadList.initialize_cache()
         packs = dynamic_catalog_pack_ids('7.3.1')
         files = check_song_files(Path(Constant.SONG_FILE_FOLDER_PATH), song_metadata,
                                  is_remote=is_asset_signing_enabled)
     except (ArcError, OSError, ValueError, TypeError, KeyError, RuntimeError) as error:
         raise SystemExit(f'Content check stopped: {error}') from None
-    print(f'7.3.1 content ready: {bundle.version}, {len(packs)} packs, {files} local song files.')
+    print(f'7.3.1 content ready: {bundle_summary}, {len(packs)} packs, {files} local song files.')
 
 
 if __name__ == '__main__':
