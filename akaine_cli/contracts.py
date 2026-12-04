@@ -98,8 +98,8 @@ class Target:
 
     def __post_init__(self):
         if (self.environment not in ("staging", "production")
-                or self.package not in catalogue.PACKAGE_VERSIONS
-                or self.environment == "production" and self.package != "akai.arc.lmao"
+                or self.environment == "staging" and self.package not in catalogue.PACKAGE_VERSIONS
+                or self.environment == "production" and not catalogue.is_valid_package(self.package)
                 or not isinstance(self.overlay_ids, tuple)
                 or any(not isinstance(row, tuple) or len(row) != 2 or not isinstance(row[0], str)
                        or not isinstance(row[1], tuple) or any(not isinstance(value, str) for value in row[1])
@@ -110,7 +110,7 @@ class Target:
 
     @property
     def default_version(self):
-        return catalogue.PACKAGE_VERSIONS[self.package]
+        return catalogue.package_version(self.package)
 
     def modern_ui(self, application_version):
         return application_version == catalogue.QA73_VERSION

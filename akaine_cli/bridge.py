@@ -33,6 +33,9 @@ def make_parser(*, target=STAGING):
     if target.environment == "staging":
         parser.add_argument("--package", choices=tuple(catalogue.PACKAGE_VERSIONS), default=target.package,
                             help="Exact staging app identity.")
+    else:
+        parser.add_argument("--package", default=target.package,
+                            help="Installed Android package ID (default: akai.arc.lmao).")
     parser.add_argument("--adb", default="adb", help="ADB executable path (default: adb from PATH).")
     parser.add_argument("--timeout", type=float, default=10, help="Operation timeout, 1-30 seconds (default: 10); lock cleanup may add up to 3 seconds.")
     commands = parser.add_subparsers(dest="command", required=True, parser_class=Parser)
@@ -129,7 +132,7 @@ def make_parser(*, target=STAGING):
     setting_actions.add_parser("note-speed").add_argument("value", type=note_speed_argument, help="1.0-6.5 in steps of 0.1; panel must be open.")
     setting_actions.add_parser("offset").add_argument("value", type=offset_argument, help="-2000..2000 milliseconds for the active audio preset; panel must be open.")
     setting_actions.add_parser("fps").add_argument("value", choices=("0", "1"), help="Native >60 FPS setting; panel must be open and the control available.")
-    customize = commands.add_parser("customize", help="Inspect and select native title, BGM and scenery items in staging 7.3.1.")
+    customize = commands.add_parser("customize", help="Inspect and select native title, BGM and scenery items in 7.3.1.")
     customize_actions = customize.add_subparsers(dest="action", required=True, parser_class=Parser)
     for name in ("status", "open", "close", "confirm-download"):
         customize_actions.add_parser(name)
@@ -154,6 +157,10 @@ def main(argv=None, *, target=STAGING, adb_factory=None, client_factory=None):
     try:
         args = make_parser(target=target).parse_args(argv)
         if target.environment == "staging":
+            target = replace(target, package=args.package)
+        elif args.package != target.package:
+            if not catalogue.is_valid_package(args.package):
+                raise CliError("ARGUMENT_ERROR", "Invalid Android package name.")
             target = replace(target, package=args.package)
         argument = {"variety": "7", "mod": "8"}.get(getattr(args, "category", None), "none")
         if args.command == "ui":
@@ -195,8 +202,8 @@ def main(argv=None, *, target=STAGING, adb_factory=None, client_factory=None):
             else:
                 argument = args.setting
         elif args.command == "customize":
-            if target.package != catalogue.QA73_PACKAGE:
-                raise CliError("COMMAND_UNAVAILABLE", "Customize requires the 7.3.1 QA bridge.")
+            if not target.modern_ui(target.default_version):
+                raise CliError("COMMAND_UNAVAILABLE", "Customize requires the 7.3.1 bridge.")
             if args.action == "tab":
                 argument = "tab:" + args.tab
             elif args.action == "select":

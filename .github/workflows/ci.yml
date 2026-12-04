@@ -27,6 +27,7 @@ jobs:
       - run: python scripts/test_build_content_bundle.py
       - run: python scripts/test_encrypt_akfc_aff.py
       - run: python scripts/test_akfc_source.py
+      - run: python scripts/test_semantic_cli.py
       - run: python scripts/test_vietnamese_guide.py
       - name: Run reproducible server and bot tests
         working-directory: server

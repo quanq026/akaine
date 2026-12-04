@@ -2,85 +2,67 @@
 
 [English](../01-architecture.md) | Tiếng Việt
 
-Akaine gồm client Android, server Python, cơ sở dữ liệu và kho nội dung. Chương này giải
-thích vai trò của từng phần và cách chúng liên lạc với nhau. Các chương sau tiếp tục dùng
-những tên gọi này.
+Trước khi đụng vào server, nên nắm qua toàn bộ luồng dữ liệu. Akaine gồm năm phần: client Android, server Python, database SQLite, Cloudflare/R2 và Discord bot tùy chọn.
 
 ## Năm phần chính
 
 ### 1. Client Android
 
-Đây là game cài trên điện thoại hoặc emulator. Hướng dẫn sử dụng bản arm64 Arcaea
-`7.3.1` (`1210500`). Client hiển thị menu, phát nhạc và chart, đồng thời gửi request
-đăng nhập hoặc score tới server của bạn. APK phải được cấu hình để dùng domain của bạn.
+Đây là bản Arcaea `7.3.1` (`1210500`) `arm64-v8a` đã vá, cài trên điện thoại hoặc emulator. App vẽ menu, phát nhạc và chart, giải mã chart AKFC (nếu bật) và gửi toàn bộ request HTTPS về server của bạn thay vì server gốc.
 
 ### 2. Game server
 
-Game server là ứng dụng Python chạy trên một máy Linux cloud. Nó xử lý tài khoản, đăng
-nhập, quyền sở hữu bài hát, partner, save, score, World Mode và URL tải nội dung.
+Ứng dụng Python (`waitress` + Flask) chạy trên VPS Linux. Nó lo tài khoản, đăng nhập, quyền sở hữu bài/pack, partner, cloud save, score, World Mode, Potential Best 50 (`ptt_v7`) và cấp URL tải bundle/nhạc.
 
-Hướng dẫn dùng Amazon Lightsail làm máy Linux tính phí theo tháng. Bạn quản trị server
-từ xa qua SSH.
+Guide dùng Amazon Lightsail vì giá cố định theo tháng và quản trị qua SSH khá gọn.
 
 ### 3. Cơ sở dữ liệu
 
-Server lưu tài khoản, score và tiến trình người chơi trong các file SQLite trên cùng
-máy. Bạn không cần cài thêm một dịch vụ database riêng.
+Tài khoản, điểm số và tiến trình nằm gọn trong file SQLite ngay trên server (`arcaea_database.db` và `discord_bot.db` nếu chạy bot). Không cần dựng thêm PostgreSQL hay MySQL riêng.
 
-Cơ sở dữ liệu là riêng tư. Nó không bao giờ được tải lên GitHub hoặc chia sẻ với bộ tài
-nguyên vì nó có thể chứa thông tin người chơi.
+Giữ cả hai file SQLite ở chế độ rollback-journal chuẩn (`DELETE` / `TRUNCATE` / `PERSIST`), **không** bật `WAL`. Flow tạo tài khoản dùng giao dịch `ATTACH DATABASE` xuyên 2 DB và chủ động từ chối chạy nếu một trong hai DB đang ở chế độ `WAL`. Tuyệt đối không commit database lên Git hay đóng gói vào bộ tài nguyên chia sẻ.
 
 ### 4. Cloudflare và R2
 
-Cloudflare cung cấp hai dịch vụ tại đây:
+Cloudflare đảm nhiệm hai việc:
 
-- **DNS** kết nối các tên như `api.example.com` với địa chỉ IP server của bạn.
-- **R2 object storage** giữ các file lớn như bundle và asset bài hát mà không cần đưa
-  chúng vào Git.
+- **DNS & HTTPS proxy**: trỏ tên miền như `api.example.com` về IP Lightsail và bọc HTTPS phía trước server.
+- **R2 object storage + Worker**: chứa file dung lượng lớn (content bundle, audio, chart mã hóa) ngoài Git và phát file bảo vệ qua URL có chữ ký HMAC ngắn hạn.
 
-Cloudflare cũng proxy HTTPS và cache file công khai tại edge gần người chơi.
+### 5. Discord bot (tùy chọn)
 
-### 5. Discord bot
+Lygus Bot chạy cùng máy với game server và đọc chung database SQLite. Bot hỗ trợ tạo/liên kết tài khoản, xem profile, lượt chơi gần nhất, tính lộ trình B50 với `/whatif` và vẽ ảnh B30/B39.
 
-Lygus Bot là thành phần tùy chọn. Bot tạo hoặc liên kết tài khoản, hiển thị profile,
-recent play và ảnh B30. Nó chạy trên server và đọc cùng cơ sở dữ liệu game.
+## Các tên miền dùng trong guide
 
-## Các tên được dùng trong toàn bộ guide
+Đừng dùng `example.com` theo nghĩa đen—hãy thay bằng domain bạn mua. Mỗi dịch vụ tách riêng một subdomain:
 
-Tên miền ví dụ `example.com` không bao giờ được dùng làm địa chỉ thật. Hãy thay nó bằng
-tên miền bạn đã đăng ký. Guide đặt tên riêng cho từng dịch vụ:
-
-| Tên | Ví dụ | Mục đích | Chế độ Cloudflare |
+| Vai trò | Ví dụ | Mục đích | Chế độ Cloudflare |
 | --- | --- | --- | --- |
-| Game API | `api.example.com` | Login, account, score, save và content-bundle response | Proxied sau khi cấu hình HTTPS |
-| Link Play | `link.example.com` | Phòng TCP/UDP thời gian thực | DNS only |
-| Asset host | `assets.example.com` | Public bundle, song và protected download có chữ ký | Native R2 Custom Domain cùng Worker route |
+| Game API | `api.example.com` | Login, tài khoản, score, save và API content bundle | Proxied (đám mây cam) sau khi dựng xong HTTPS |
+| Link Play (tùy chọn) | `link.example.com` | Phòng multiplayer TCP/UDP legacy (không bắt buộc) | DNS only (đám mây xám) |
+| Asset host | `assets.example.com` | Bundle/nhạc public và file protected tải qua chữ ký | R2 Custom Domain + Worker route |
 
-Các tên này có thể thuộc cùng một dự án nhưng đi qua các đường truyền khác nhau. Không
-thay mọi hostname bằng một địa chỉ chỉ vì login hoạt động. Android client có route riêng
-cho từng nhóm API, còn Link Play không thể dùng Cloudflare HTTP proxy thông thường.
+Đừng gộp mọi thứ vào một hostname chỉ vì thấy login chạy được. Client Android gọi nhiều nhóm route khác nhau, còn Link Play không đi qua HTTP proxy của Cloudflare được.
 
-Các thuật ngữ lặp lại khác:
+Các thuật ngữ hay gặp:
 
-| Thuật ngữ | Ý nghĩa |
+| Thuật ngữ | Nghĩa là gì |
 | --- | --- |
-| App version | Phiên bản Android client. Repository này hỗ trợ `7.3.1`. |
-| Content version | Phiên bản downloadable bundle. Nó có thể đổi mà không đổi APK. |
-| Bundle | Manifest cùng các partition file chứa catalogue và selector resource. |
-| Remote song | Bài có playable file được request sau khi bundle đã cài. |
-| Staging | Deployment test cô lập, dùng trước production. |
-| Production | Deployment mà người chơi bình thường sử dụng. |
-| Artifact | Output cụ thể như APK, manifest hoặc bundle part, được nhận diện bằng hash. |
+| App version | Phiên bản client Android. Repo này hỗ trợ `7.3.1`. |
+| Content version | Phiên bản content bundle (`7.3.1.<N>`). Đổi được mà không cần build lại APK. |
+| Bundle | File manifest (`<ver>.json`) kèm các file part `.cb` chứa catalogue và ảnh/preview ở màn chọn bài. |
+| Remote song | Bài hát tải audio và `.aff` theo nhu cầu sau khi cài bundle. |
+| Staging | Môi trường test tách biệt để kiểm thử trước khi đẩy lên production. |
+| Production | Server thật cho người chơi sử dụng. |
+| Artifact | File đầu ra cụ thể (APK, manifest, bundle part) định danh bằng hash SHA-256. |
 
-## Điều gì xảy ra khi người chơi đăng nhập
+## Luồng đăng nhập
 
-1. Client Android gửi yêu cầu HTTPS tới `api.example.com`.
-2. DNS cho client biết địa chỉ Cloudflare cần kết nối.
-3. Cloudflare chuyển tiếp yêu cầu đến địa chỉ IP cố định của server Lightsail của bạn.
-4. nginx nhận được yêu cầu web được mã hóa và chuyển nó đến game server Python chạy
-   riêng tư trên cùng một máy.
-5. Server Python kiểm tra cơ sở dữ liệu SQLite và gửi phản hồi.
-6. Cloudflare trả về phản hồi đó cho client Android.
+1. Client Android gửi request HTTPS tới `api.example.com`.
+2. Cloudflare phân giải DNS và chuyển request về static IP của Lightsail.
+3. nginx giải mã TLS rồi proxy về server Python đang lắng nghe nội bộ trên `127.0.0.1`.
+4. Server Python truy vấn SQLite rồi trả JSON ngược lại qua nginx và Cloudflare.
 
 ```text
 Android client
@@ -96,11 +78,9 @@ Lightsail fixed IP
 nginx -> Python game server -> SQLite database
 ```
 
-## Điều gì xảy ra khi một bài hát được tải xuống
+## Luồng tải bài hát
 
-Với file lớn, game server trả URL tải thay vì tự truyền toàn bộ dữ liệu. Client tải file
-từ asset host nối với R2. Protected chart dùng signed URL sống trong thời gian ngắn, vì
-vậy người chưa xác thực không thể liệt kê hoặc tải nội dung private.
+Game server không tự bơm file nhạc lớn. Nó kiểm tra phiên đăng nhập, ký URL ngắn hạn cho file bảo vệ rồi trả link để client tải trực tiếp từ R2/Cloudflare.
 
 ```text
 Client asks game server for a song
@@ -110,43 +90,30 @@ Game server checks the account and creates download URLs
 Client downloads approved files from assets.example.com / R2
 ```
 
-## Link Play thì khác
+## Link Play (tùy chọn)
 
-API thông thường dùng HTTPS. Link Play dùng kết nối TCP và UDP trực tiếp cho room thời
-gian thực. HTTP proxy miễn phí của Cloudflare không chuyển tiếp các game port này, nên
-`link.example.com` phải trỏ thẳng tới Lightsail static IP ở chế độ **DNS only**.
+Chơi 7.3.1 solo bình thường chỉ cần `api.example.com` và `assets.example.com` qua HTTPS. Link Play là tính năng multiplayer legacy tùy chọn chạy trực tiếp qua TCP (`10901`) và UDP (`10900`). HTTP proxy miễn phí của Cloudflare không chuyển tiếp hai port này, nên nếu bật Link Play, `link.example.com` phải để **DNS only** trỏ thẳng về IP Lightsail.
 
-## Xác định phần lỗi trước khi thay đổi
+## Khoanh vùng lớp lỗi trước khi sửa
 
-Cùng một màn hình có thể phụ thuộc nhiều phần của hệ thống. Dùng boundary quan sát được
-để chọn nơi kiểm tra đầu tiên:
+Cùng một lỗi trên màn hình có thể bắt nguồn từ DNS, nginx, Python, R2 hoặc APK. Kiểm tra đúng chỗ trước khi đụng vào config:
 
-| Quan sát | Kiểm tra đầu tiên |
+| Hiện tượng | Kiểm tra đầu tiên |
 | --- | --- |
-| Domain không resolve | Cloudflare DNS record và trạng thái nameserver |
-| Browser tới được nginx nhưng API trả lỗi | Python service log và server configuration |
-| Login hoạt động nhưng API action khác lỗi | Client route của đúng action đó |
-| Bundle không tải được | Content-bundle API response, CDN URL và hash manifest/part |
-| Bài xuất hiện nhưng icon download còn mãi | Server metadata, protected allowlist và R2 object |
-| Bài tải xong nhưng crash lúc play | AFF/OGG được request, AKFC loader và logcat |
-| Score lưu nhưng rating sai | Database chart constant và phép tính rating |
+| Domain không phân giải | Bản ghi DNS trên Cloudflare và trạng thái nameserver |
+| Trình duyệt vào được nginx nhưng API báo lỗi | Log `systemd` và `server/config.py` |
+| Login được nhưng gọi API khác lỗi | Route patch trong client cho đúng nhóm API đó |
+| Bundle không tải được hoặc tải lặp vô hạn | Response `/game/content_bundle`, đường dẫn R2 và hash manifest/part |
+| Bài hiện lên nhưng icon tải không biến mất | `song_metadata.json`, allowlist manifest của Worker và object trên R2 |
+| Tải xong nhưng bấm Play bị crash | File `.aff`/`.ogg` được tải, AKFC loader/key và `logcat` |
+| Lưu điểm xong nhưng Potential sai | Chart constant trong bảng `chart` của `arcaea_database.db` và công thức `ptt_v7` |
 
-Không dùng thành công ở một dòng làm bằng chứng cho dòng khác. Ví dụ DNS hoạt động chưa
-chứng minh game server ready, còn bundle tải thành công chưa chứng minh catalogue an
-toàn khi load.
+DNS chạy được không chứng minh Python đã ổn, và tải xong bundle không đảm bảo `songlist` hay hash bên trong hợp lệ.
 
-## Các tập tin đến từ đâu
+## File nào nằm ở đâu
 
-GitHub chứa server, Discord bot, công cụ build và tài liệu. Bộ tài nguyên riêng giữ các
-file không thể đưa lên public source repository.
+GitHub chứa code server, Discord bot, bộ patch Android, script và tài liệu. Bộ tài nguyên riêng chứa baseline game gốc và asset thương mại/custom không được đưa lên Git.
 
-Bạn tự tạo credentials AWS, Cloudflare và Discord trong quá trình setup. Hãy giữ chúng,
-database người chơi, log và signing key trên hệ thống mình kiểm soát. Không đưa chúng
-lên GitHub hoặc vào bộ tài nguyên dùng chung.
+Credential AWS, Cloudflare, Discord, database SQLite người chơi, log và key ký APK/AKFC luôn nằm trên máy do bạn toàn quyền kiểm soát.
 
-## Trước khi tiếp tục
-
-SQLite database trên Lightsail lưu dữ liệu người chơi. Cloudflare nối domain với server,
-R2 giữ bundle và file bài hát, còn Link Play kết nối thẳng tới Lightsail qua TCP/UDP.
-
-Tiếp theo: [Tạo server đám mây và kết nối miền](02-cloud-domain.md).
+Tiếp theo: [Tạo cloud server và nối tên miền](02-cloud-domain.md).

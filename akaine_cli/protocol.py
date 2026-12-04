@@ -364,7 +364,7 @@ def validate_domain_response(state, command, argument, application_version=catal
         if argument == "retry" and (state.get("gameplay") is not True or state.get("screen") != "gameplay"):
             raise CliError("PROTOCOL_ERROR", "Native retry did not confirm gameplay.")
         if argument in ("quit", "continue") and state.get("screen") != "song_select" and not (
-                argument == "quit" and target.package == catalogue.QA73_PACKAGE and state.get("screen") == "main_menu"):
+                argument == "quit" and target.modern_ui(application_version) and state.get("screen") == "main_menu"):
             raise CliError("PROTOCOL_ERROR", "Native navigation did not confirm song selection.")
         if argument == "back" and state.get("screen") not in ("song_select", "main_menu"):
             raise CliError("PROTOCOL_ERROR", "Native Back did not confirm the expected menu.")
@@ -384,7 +384,7 @@ def validate_domain_response(state, command, argument, application_version=catal
                 raise CliError("PROTOCOL_ERROR", "Native note-speed setup did not confirm the expected song.")
     elif command == "play_guide" and state.get("gameplay") is True:
         validate_domain_response(state, "play", argument, application_version, target=target)
-    elif command == "play_download" and target.package == catalogue.QA73_PACKAGE:
+    elif command == "play_download" and target.modern_ui(application_version):
         song, ui = state.get("song_selection"), state.get("ui")
         download = state.get("chart_download")
         if (state.get("screen") != "song_select" or state.get("gameplay") is not False

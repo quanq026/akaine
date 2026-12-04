@@ -1,27 +1,18 @@
 # Get and verify the private resource kit
 
-GitHub contains source code and this guide. Download the original client
-from the APKPure link in chapter 6. The private resource kit supplies matching
-content, its native catalogue and AKFC inputs. The NDK, Java and Android tools
-remain installed at paths you choose; no prepatched Akaine APK is required.
+English | [Tiếng Việt](vi/04-private-resources.md)
+
+GitHub carries the source code and this guide, not commercial game assets. You get the stock Arcaea `7.3.1` (`1210500`) XAPK separately in [Chapter 6](06-build-android-client.md), and you supply your own 7.3.1 content baseline here (matching manifest, bundle parts, catalogues, and per-song files).
 
 ![Chapter 04 private resource chain of trust](../images/guides/04-private-resources-chain-of-trust.svg)
 
-## Obtain the kit
+## Obtain the archive
 
-Obtain the private resource kit and its expected SHA-256 value from the project
-owner through a private channel. Do not request or post private resources in a
-public GitHub issue, Discussion, server channel or group chat.
+Get the private resource archive and its 64-character SHA-256 hash over a private channel—never ask for or post commercial/private game assets in public GitHub issues, Discussions, or public chat. Save the archive somewhere completely outside your Git repo.
 
-Download the archive anywhere outside the Git repository.
+## Verify the archive hash
 
-The provider should send two separate items through a private channel: the
-archive and its 64-character SHA-256 value. A filename, file size or screenshot
-is not a substitute for the hash.
-
-## Verify the downloaded archive
-
-The provider will give you an expected SHA-256 value. Run:
+Do not unpack the archive until its SHA-256 matches character for character:
 
 ```powershell
 $kitArchive = Get-Item (Read-Host "Full path to the downloaded kit archive")
@@ -39,18 +30,11 @@ $kitArchive | Select-Object Name, Length, FullName
 $actualKitHash
 ```
 
-Compare the complete 64-character hash with the expected value. Letter case
-does not matter; every character must otherwise match. If it differs, delete
-the file and ask the provider for a verified replacement. Do not extract or
-run it.
+If the hash differs, delete the archive and get a clean copy. File size or filename alone does not prove integrity.
 
-`Get-Item` stops if the selected archive does not exist. `Get-FileHash` reads
-the complete archive and may take a while. The two `if` blocks make the hash a
-stop gate instead of relying on visual comparison.
+## Extract into an empty folder and check the manifest
 
-## Extract and verify the contents
-
-After the archive hash matches, choose where to extract it:
+Extract into a fresh empty folder so files from an older release never mix in:
 
 ```powershell
 $kitRoot = Read-Host "Full path for the extracted kit"
@@ -72,44 +56,34 @@ Expand-Archive `
 Get-Item (Join-Path $kitRoot "README.txt")
 ```
 
-The empty-folder rule prevents files left by an older kit from being mistaken
-for current files. `Expand-Archive` extracts without modifying the downloaded
-archive. The environment variable records the chosen folder for later
-chapters. The final command must find `README.txt`.
-
-The kit will include a manifest and a verification script. Run the command
-printed in the kit's `README.txt`. The result must say that every declared file
-exists and matches its expected size and SHA-256.
-
-Open the instructions without executing anything first:
+Read `README.txt` first before running anything inside the archive:
 
 ```powershell
 Get-Content (Join-Path $kitRoot "README.txt")
 ```
 
-Run only the verification command named there. Do not run an executable or
-maintenance script merely because it is present in the archive.
+Run the manifest verification command listed in `README.txt` and make sure every declared file exists with the exact expected size and SHA-256. Stop here if anything is missing or mismatched.
 
-Do not proceed if the verification reports a missing or mismatched file.
+## Check the 7.3.1 baseline files
 
-## Check the 7.3.1 inputs
+Confirm your kit contains the matching set from the same 7.3.1 content release:
 
-Check that the kit contains the bundle manifest, its .cb parts, songlist, packlist and song_metadata.json from the same content release. [Chapter 6](06-build-android-client.md) obtains the stock XAPK and merge tool separately.
+- bundle manifest (`<version>.json`) and its `.cb` part files
+- `songs/songlist` and `songs/packlist`
+- `song_metadata.json` and the per-song downloadable assets
+
+[Chapter 6](06-build-android-client.md) handles the stock XAPK and APK merge separately.
 
 ## Keep the kit private
 
-- Do not commit it to Git or GitHub.
-- Do not upload it to a public file host.
-- Do not redistribute it unless you have permission from every relevant owner.
-- Do not store production credentials or player databases in the same folder.
-- Access to the kit does not grant permission to redistribute its contents.
+- Never commit it to Git or upload it to a public file host.
+- Do not redistribute commercial assets unless you have explicit permission from the owners.
+- Keep live production credentials and player SQLite databases in a separate folder from the resource kit.
 
 ## Check your work
 
-- The archive hash matches the expected value from the provider.
-- The extracted manifest verification passes.
-- The kit is outside the Git repository.
-- `AKAINE_KIT_ROOT` points to the extracted and verified kit.
+- Archive SHA-256 matched before extraction.
+- Inner manifest check passed with zero missing or mismatched files.
+- `AKAINE_KIT_ROOT` points to the verified folder outside the Git repo.
 
-The later client and content chapters will tell you which verified kit files to
-use. Do not guess their purpose or run scripts that are not named by the guide.
+Next: [Store and deliver bundles, songs and protected charts](05-cloudflare-content.md).

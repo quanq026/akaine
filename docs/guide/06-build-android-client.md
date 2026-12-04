@@ -4,7 +4,7 @@ English | [Tiếng Việt](vi/06-build-android-client.md)
 
 ![Android 7.3.1 client assembly](../images/guides/06-android-client-assembly.svg)
 
-This chapter builds a complete, 16 KB-aligned, v2+v3 signed **Akaine 7.3.1** Android `arm64-v8a` APK in one command from the verified stock **Arcaea `7.3.1` (`versionCode 1210500`)** package and this repository's public patch tree in [`patches/arcaea-7.3.1-arm64/`](../../patches/arcaea-7.3.1-arm64/README.md).
+This chapter builds a 16 KB-aligned, v2+v3 signed **Akaine 7.3.1** Android `arm64-v8a` APK in one command from the stock **Arcaea `7.3.1` (`versionCode 1210500`)** XAPK and this repo's patch tree in [`patches/arcaea-7.3.1-arm64/`](../../patches/arcaea-7.3.1-arm64/README.md).
 
 ## Prerequisites
 
@@ -14,15 +14,15 @@ Keep all inputs, keys, and build outputs **outside** the Git repository (for exa
 | --- | --- |
 | Stock client | Unmodified Arcaea `7.3.1` (`1210500`) ARM64 XAPK from [APKPure](https://d.apkpure.net/b/XAPK/moe.low.arc?versionCode=1210500&nc=arm64-v8a&sv=24) |
 | JDK 17+ | Full JDK (`java.exe` with `javac.exe` alongside it) |
-| Android NDK r27+ | Installed via Android Studio SDK Manager (e.g. NDK `28.2.13676358`) |
-| Android SDK Build-Tools 34+ | Provides `zipalign`, `lib/apksigner.jar`, and `lib/d8.jar` |
-| APKEditor `1.4.9` | Required only when `--source` is the `.xapk` (verified by SHA-256) |
-| JADX `1.5.x` (`jadx-*-all.jar`) | Provides `dexlib2` / `smali` / `baksmali` for surgical DEX patching |
-| Operator HTTPS domain | API base URL `https://<host>/` (max **31 ASCII characters**, trailing `/`) |
+| Android NDK r27+ | Installed via Android Studio **SDK Manager** (e.g. NDK `28.2.13676358`) |
+| Android SDK Build-Tools 34+ | Supplies `zipalign`, `lib/apksigner.jar`, and `lib/d8.jar` |
+| APKEditor `1.4.9` | Needed only when `--source` is the `.xapk` (verified by SHA-256) |
+| JADX `1.5.x` (`jadx-*-all.jar`) | Supplies `dexlib2` / `smali` / `baksmali` for surgical DEX patching |
+| Your HTTPS API domain | Base URL `https://<host>/` (max **31 ASCII bytes**, trailing `/`) |
 
-## Step 1: Set workstation tool variables
+## Step 1: Set tool paths
 
-Open PowerShell in your repository folder and set paths outside the repo:
+Open PowerShell in your repo folder and point these variables outside the repo:
 
 ```powershell
 $repoRoot   = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -36,9 +36,9 @@ $jadxJar    = "$workRoot\tools\jadx-1.5.3-all.jar"
 Set-Location $repoRoot
 ```
 
-## Step 2: Prepare your signing keystore (one-time)
+## Step 2: Create your signing keystore (one-time)
 
-Generate a private PKCS12 keystore outside the repository. Never commit `.p12` files or passwords to Git.
+Generate a private PKCS12 keystore outside Git. Never commit `.p12` files or passwords.
 
 ```powershell
 New-Item -ItemType Directory -Force "$workRoot\keys" | Out-Null
@@ -52,10 +52,12 @@ New-Item -ItemType Directory -Force "$workRoot\keys" | Out-Null
 
 ## Step 3: Optional AKFC encrypted fan-chart inputs
 
-Skip this step if you build with `--without-akfc`. To enable encrypted `.aff` fan charts (`libakfcloader.so`), generate an RSA-3072 private key, embed its obfuscated C++ header, and build the static prefixed BoringSSL archive once:
+Skip this step if you build with `--without-akfc`. To enable encrypted `.aff` charts (`libakfcloader.so`), generate your RSA-3072 keypair (both `akfc_private.pem` for the APK and `akfc_public.pem` for encrypting charts in Chapter 9), generate the obfuscated C++ key header, and compile the static prefixed BoringSSL archive once:
 
 ```powershell
-.\.venv\Scripts\python -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric import rsa; k = rsa.generate_private_key(65537, 3072); Path(r'$workRoot\keys\akfc_private.pem').write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))"
+.\.venv\Scripts\python scripts\generate_akfc_keypair.py `
+    --private-key "$workRoot\keys\akfc_private.pem" `
+    --public-key "$workRoot\keys\akfc_public.pem"
 .\.venv\Scripts\python scripts\generate_akfc_key_header.py `
     --private-key "$workRoot\keys\akfc_private.pem" `
     --output "$workRoot\keys\embedded_key.h"
@@ -64,11 +66,13 @@ Skip this step if you build with `--without-akfc`. To enable encrypted `.aff` fa
     --output "$workRoot\tools\libakfc-crypto.a"
 ```
 
-## Step 4: Build and sign the Akaine 7.3.1 APK in one command
+Keep `akfc_private.pem` offline and out of Git; you only need `akfc_public.pem` when encrypting charts later.
 
-Run `python -m akaine_build build`. On the first build, `--generate-catalogue-key` creates a 64-byte random catalogue HMAC key at `$workRoot\keys\catalogue.key` (reuse this exact file in [Chapter 7](07-build-release-content-bundle.md) when signing your content bundle).
+## Step 4: Build and sign the 7.3.1 APK in one command
 
-Replace `https://api.example.com/` with your real HTTPS API URL (must end with `/` and be at most 31 ASCII bytes). If your auth endpoint sits on a different subdomain, add `--login-url https://auth.example.com/auth/login`.
+On your first build, `--generate-catalogue-key` creates a 64-byte random catalogue HMAC key at `$workRoot\keys\catalogue.key`. Reuse this exact file in [Chapter 7](07-build-release-content-bundle.md) when signing your content bundles—if the APK and bundle keys differ, the client stops on `-1013`.
+
+Swap `https://api.example.com/` for your real HTTPS API base URL (trailing `/`, max 31 ASCII bytes). If login lives on another subdomain, add `--login-url https://auth.example.com/auth/login`.
 
 ```powershell
 .\.venv\Scripts\python -m akaine_build build `
@@ -89,18 +93,18 @@ Replace `https://api.example.com/` with your real HTTPS API URL (must end with `
     --key-alias "akaine-release"
 ```
 
-When prompted, enter your keystore password interactively (or export `AKAINE_KEYSTORE_PASS` / `AKAINE_KEY_PASS` in your shell; passwords are sent over `stdin` only and never appear on command lines).
+Enter your keystore password interactively when prompted (or set `AKAINE_KEYSTORE_PASS` / `AKAINE_KEY_PASS` in your shell; passwords pass over `stdin` only and never show up in argv).
 
-Useful optional flags:
+Handy flags:
 
-- `--without-akfc`: omit `--key-header` and `--crypto` if you do not use encrypted fan charts.
-- `--keep-stock-catalogue-key`: skip the catalogue HMAC patch when using an unmodified stock bundle catalogue.
-- `--with-cli`: include `libakaine_cli73.so` for ADB automation via [Chapter 6a: Semantic CLI](06a-semantic-cli.md).
-- `--source "$workRoot\prepared\merged.apk"`: after preparing once with `python -m akaine_build prepare`, pass the verified `merged.apk` directly to skip re-merging the XAPK.
+- `--without-akfc`: skip `--key-header` and `--crypto` if you do not ship encrypted fan charts.
+- `--keep-stock-catalogue-key`: skip the catalogue HMAC patch when running against an unmodified stock bundle catalogue.
+- `--with-cli --debuggable`: bundle `libakaine_cli73.so` and set `android:debuggable="true"` so `adb shell run-as` works for [Chapter 6a: Semantic CLI](06a-semantic-cli.md) on non-root phones and emulators. Never ship a `--debuggable` build to public players.
+- `--source "$workRoot\prepared\merged.apk"`: after running `python -m akaine_build prepare` once, pass `merged.apk` directly to skip re-merging the XAPK on rebuilds.
 
 ## Step 5: Verify alignment, signature, and badging
 
-The builder already checks 16 KB alignment, `apksigner verify`, bit-exact ELF revertability, and stock member integrity, and writes `$workRoot\out\Akaine-7.3.1.apk.receipt.json`. You can independently confirm with SDK tools:
+The builder already verifies 16 KB alignment, `apksigner verify`, bit-exact ELF revertability, and stock member hashes, and writes `$workRoot\out\Akaine-7.3.1.apk.receipt.json`. You can also double-check directly with Android SDK tools:
 
 ```powershell
 & "$buildTools\zipalign.exe" -c -P 16 4 "$workRoot\out\Akaine-7.3.1.apk"
@@ -108,11 +112,11 @@ The builder already checks 16 KB alignment, `apksigner verify`, bit-exact ELF re
 & "$buildTools\aapt2.exe" dump badging "$workRoot\out\Akaine-7.3.1.apk" | Select-String "^(package:|application-label:)"
 ```
 
-Expected output:
+Expected checks:
 
 - `zipalign` exits `0` (`Verification succesful`).
-- `apksigner` confirms `v2=true` and `v3=true` (`v1=false`).
-- `aapt2` prints `package: name='akai.arc.lmao' versionCode='1210500' versionName='7.3.1'` and `application-label:'Akaine'`.
+- `apksigner` reports `v2=true` and `v3=true` (`v1=false`).
+- `aapt2` shows `package: name='akai.arc.lmao' versionCode='1210500' versionName='7.3.1'` and `application-label:'Akaine'`.
 
 ## Step 6: Install on an Android `arm64-v8a` device or emulator
 
@@ -120,4 +124,4 @@ Expected output:
 adb install -r "$workRoot\out\Akaine-7.3.1.apk"
 ```
 
-Launch the app, confirm it reaches your server's login screen over HTTPS, and proceed to [Chapter 7: Build and release a 7.3.1 content bundle](07-build-release-content-bundle.md).
+Launch the app, make sure it reaches your server's login screen over HTTPS, then move on to [Chapter 7: Build and release a 7.3.1 content bundle](07-build-release-content-bundle.md).

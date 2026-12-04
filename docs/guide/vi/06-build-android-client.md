@@ -4,25 +4,25 @@
 
 ![Quy trình lắp ráp client Android 7.3.1](../../images/guides/06-android-client-assembly.svg)
 
-Chương này build trọn gói một file APK **Akaine 7.3.1** (`arm64-v8a`) đã căn lề 16 KB và ký v2+v3 chỉ bằng một lệnh duy nhất, đi từ gói gốc **Arcaea `7.3.1` (`versionCode 1210500`)** đã xác minh và cây patch công khai [`patches/arcaea-7.3.1-arm64/`](../../../patches/arcaea-7.3.1-arm64/README.md).
+Chương này build trọn gói một file APK **Akaine 7.3.1** (`arm64-v8a`) đã căn lề 16 KB và ký v2+v3 chỉ bằng một lệnh duy nhất, đi từ XAPK gốc **Arcaea `7.3.1` (`versionCode 1210500`)** và cây patch công khai [`patches/arcaea-7.3.1-arm64/`](../../../patches/arcaea-7.3.1-arm64/README.md).
 
 ## Chuẩn bị trước khi chạy
 
-Giữ toàn bộ file đầu vào, khóa ký và thư mục đầu ra **bên ngoài** repository Git (ví dụ `C:\AkaineWork\`).
+Giữ toàn bộ file đầu vào, khóa ký và thư mục đầu ra **bên ngoài** Git repo (ví dụ trong `C:\AkaineWork\`).
 
 | Thành phần | Yêu cầu |
 | --- | --- |
 | Gói gốc | XAPK ARM64 chưa chỉnh sửa của Arcaea `7.3.1` (`1210500`) từ [APKPure](https://d.apkpure.net/b/XAPK/moe.low.arc?versionCode=1210500&nc=arm64-v8a&sv=24) |
 | JDK 17+ | Bản JDK đầy đủ (có cả `java.exe` và `javac.exe` cùng thư mục) |
-| Android NDK r27+ | Cài qua Android Studio SDK Manager (ví dụ NDK `28.2.13676358`) |
-| Android SDK Build-Tools 34+ | Có sẵn `zipalign`, `lib/apksigner.jar` và `lib/d8.jar` |
+| Android NDK r27+ | Cài qua **SDK Manager** của Android Studio (ví dụ NDK `28.2.13676358`) |
+| Android SDK Build-Tools 34+ | Cung cấp `zipalign`, `lib/apksigner.jar` và `lib/d8.jar` |
 | APKEditor `1.4.9` | Chỉ cần khi `--source` là file `.xapk` (được kiểm tra đúng SHA-256) |
-| JADX `1.5.x` (`jadx-*-all.jar`) | Cung cấp `dexlib2` / `smali` / `baksmali` để vá DEX chính xác |
-| Domain HTTPS của bạn | URL gốc API dạng `https://<host>/` (tối đa **31 ký tự ASCII**, kết thúc bằng `/`) |
+| JADX `1.5.x` (`jadx-*-all.jar`) | Cung cấp `dexlib2` / `smali` / `baksmali` để vá DEX chọn lọc |
+| Domain HTTPS của bạn | URL API gốc dạng `https://<host>/` (tối đa **31 byte ASCII**, kết thúc bằng `/`) |
 
-## Bước 1: Khai báo biến đường dẫn công cụ
+## Bước 1: Khai báo đường dẫn công cụ
 
-Mở PowerShell tại thư mục repo và khai báo các đường dẫn ngoài repo:
+Mở PowerShell tại thư mục repo và trỏ các biến này ra ngoài repo:
 
 ```powershell
 $repoRoot   = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -38,7 +38,7 @@ Set-Location $repoRoot
 
 ## Bước 2: Tạo keystore ký APK (chỉ làm một lần)
 
-Tạo keystore PKCS12 riêng bên ngoài repository. Tuyệt đối không commit file `.p12` hay mật khẩu lên Git.
+Tạo keystore PKCS12 riêng nằm ngoài Git. Không bao giờ commit file `.p12` hay mật khẩu lên repo.
 
 ```powershell
 New-Item -ItemType Directory -Force "$workRoot\keys" | Out-Null
@@ -50,12 +50,14 @@ New-Item -ItemType Directory -Force "$workRoot\keys" | Out-Null
     -dname "CN=Akaine Operator, O=SelfHosted, C=US"
 ```
 
-## Bước 3: Đầu vào AKFC cho fan chart mã hóa (tùy chọn)
+## Bước 3: Chuẩn bị AKFC cho fan chart mã hóa (tùy chọn)
 
-Bỏ qua bước này nếu bạn build với `--without-akfc`. Để bật giải mã fan chart `.aff` (`libakfcloader.so`), hãy tạo khóa RSA-3072, sinh header nhúng C++ và build thư viện BoringSSL tĩnh một lần:
+Bỏ qua bước này nếu bạn build với `--without-akfc`. Để bật giải mã `.aff` mã hóa (`libakfcloader.so`), tạo cặp khóa RSA-3072 (gồm `akfc_private.pem` để nhúng vào APK và `akfc_public.pem` để mã hóa chart ở Chương 9), xuất header C++ và compile sẵn thư viện BoringSSL tĩnh một lần:
 
 ```powershell
-.\.venv\Scripts\python -c "from pathlib import Path; from cryptography.hazmat.primitives import serialization; from cryptography.hazmat.primitives.asymmetric import rsa; k = rsa.generate_private_key(65537, 3072); Path(r'$workRoot\keys\akfc_private.pem').write_bytes(k.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()))"
+.\.venv\Scripts\python scripts\generate_akfc_keypair.py `
+    --private-key "$workRoot\keys\akfc_private.pem" `
+    --public-key "$workRoot\keys\akfc_public.pem"
 .\.venv\Scripts\python scripts\generate_akfc_key_header.py `
     --private-key "$workRoot\keys\akfc_private.pem" `
     --output "$workRoot\keys\embedded_key.h"
@@ -64,11 +66,13 @@ Bỏ qua bước này nếu bạn build với `--without-akfc`. Để bật gi�
     --output "$workRoot\tools\libakfc-crypto.a"
 ```
 
-## Bước 4: Build và ký APK Akaine 7.3.1 trong một lệnh
+Giữ `akfc_private.pem` offline và ngoài Git; khi mã hóa chart về sau bạn chỉ cần dùng `akfc_public.pem`.
 
-Chạy `python -m akaine_build build`. Ở lần build đầu tiên, cờ `--generate-catalogue-key` sẽ tự tạo khóa HMAC danh mục 64 byte tại `$workRoot\keys\catalogue.key` (dùng lại chính file này ở [Chương 7](07-build-release-content-bundle.md) khi ký content bundle).
+## Bước 4: Build và ký APK 7.3.1 trong một lệnh
 
-Thay `https://api.example.com/` bằng domain HTTPS thật của bạn (phải kết thúc bằng `/` và tối đa 31 byte ASCII). Nếu endpoint đăng nhập nằm ở subdomain riêng, thêm `--login-url https://auth.example.com/auth/login`.
+Ở lần build đầu, `--generate-catalogue-key` tạo sẵn catalogue HMAC key 64 byte tại `$workRoot\keys\catalogue.key`. Hãy dùng lại đúng file này ở [Chương 7](07-build-release-content-bundle.md) khi ký content bundle—lệch key giữa APK và bundle sẽ làm game văng `-1013`.
+
+Thay `https://api.example.com/` bằng domain HTTPS thật của bạn (có `/` ở cuối, tối đa 31 byte ASCII). Nếu endpoint login đặt ở subdomain khác, truyền thêm `--login-url https://auth.example.com/auth/login`.
 
 ```powershell
 .\.venv\Scripts\python -m akaine_build build `
@@ -89,18 +93,18 @@ Thay `https://api.example.com/` bằng domain HTTPS thật của bạn (phải k
     --key-alias "akaine-release"
 ```
 
-Khi được hỏi, nhập mật khẩu keystore trực tiếp (hoặc đặt biến môi trường `AKAINE_KEYSTORE_PASS` / `AKAINE_KEY_PASS`; mật khẩu chỉ truyền qua `stdin`, không bao giờ xuất hiện trong tham số dòng lệnh).
+Nhập mật khẩu keystore khi được hỏi (hoặc xuất biến `AKAINE_KEYSTORE_PASS` / `AKAINE_KEY_PASS` trong shell; mật khẩu chỉ gửi qua `stdin`, không bao giờ xuất hiện trong dòng lệnh).
 
-Các cờ tùy chọn hữu ích:
+Các cờ tùy chọn hay dùng:
 
-- `--without-akfc`: bỏ qua `--key-header` và `--crypto` nếu chưa cần fan chart mã hóa.
-- `--keep-stock-catalogue-key`: giữ nguyên khóa xác thực danh mục gốc nếu không dùng khóa riêng.
-- `--with-cli`: thêm `libakaine_cli73.so` để dùng tự động hóa qua ADB ở [Chương 6a: Semantic CLI (tiếng Anh)](../06a-semantic-cli.md).
-- `--source "$workRoot\prepared\merged.apk"`: sau khi đã gộp một lần bằng `python -m akaine_build prepare`, truyền thẳng `merged.apk` để tiết kiệm thời gian gộp XAPK.
+- `--without-akfc`: bỏ qua `--key-header` và `--crypto` nếu bạn không dùng fan chart mã hóa.
+- `--keep-stock-catalogue-key`: bỏ qua bản vá catalogue HMAC nếu chạy trên catalogue bundle gốc chưa sửa.
+- `--with-cli --debuggable`: nhúng `libakaine_cli73.so` và bật `android:debuggable="true"` để `adb shell run-as` hoạt động với [Chương 6a: Semantic CLI](06a-semantic-cli.md) trên máy/emulator chưa root. Không phát hành bản `--debuggable` cho người chơi công khai.
+- `--source "$workRoot\prepared\merged.apk"`: sau khi chạy `python -m akaine_build prepare` một lần, truyền thẳng `merged.apk` cho các lần rebuild sau để khỏi gộp lại XAPK.
 
 ## Bước 5: Kiểm tra căn lề, chữ ký và badging
 
-Công cụ build đã tự động kiểm tra căn lề 16 KB, `apksigner verify`, hoàn nguyên ELF từng bit và tính toàn vẹn file gốc, đồng thời xuất biên nhận `$workRoot\out\Akaine-7.3.1.apk.receipt.json`. Bạn có thể xác minh độc lập bằng SDK:
+Tool build đã tự động kiểm tra căn lề 16 KB, `apksigner verify`, hoàn nguyên ELF từng bit và độ nguyên vẹn file gốc, đồng thời xuất `$workRoot\out\Akaine-7.3.1.apk.receipt.json`. Bạn vẫn có thể tự đối chiếu độc lập bằng bộ công cụ SDK:
 
 ```powershell
 & "$buildTools\zipalign.exe" -c -P 16 4 "$workRoot\out\Akaine-7.3.1.apk"
@@ -108,16 +112,16 @@ Công cụ build đã tự động kiểm tra căn lề 16 KB, `apksigner verify
 & "$buildTools\aapt2.exe" dump badging "$workRoot\out\Akaine-7.3.1.apk" | Select-String "^(package:|application-label:)"
 ```
 
-Kết quả kỳ vọng:
+Kết quả đạt chuẩn:
 
-- `zipalign` trả mã thoát `0` (`Verification succesful`).
-- `apksigner` xác nhận `v2=true` và `v3=true` (`v1=false`).
+- `zipalign` thoát `0` (`Verification succesful`).
+- `apksigner` báo `v2=true` và `v3=true` (`v1=false`).
 - `aapt2` in `package: name='akai.arc.lmao' versionCode='1210500' versionName='7.3.1'` và `application-label:'Akaine'`.
 
-## Bước 6: Cài đặt lên máy Android `arm64-v8a` hoặc trình giả lập
+## Bước 6: Cài lên máy Android `arm64-v8a` hoặc emulator
 
 ```powershell
 adb install -r "$workRoot\out\Akaine-7.3.1.apk"
 ```
 
-Mở ứng dụng, kiểm tra màn hình đăng nhập kết nối được HTTPS về server của bạn rồi sang [Chương 7: Build và phát hành content bundle 7.3.1](07-build-release-content-bundle.md).
+Mở game kiểm tra màn hình đăng nhập kết nối được HTTPS về server của bạn, sau đó sang [Chương 7: Build và phát hành content bundle 7.3.1](07-build-release-content-bundle.md).

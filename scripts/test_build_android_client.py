@@ -1,16 +1,33 @@
+import base64
 import hashlib
 import json
+import sys
 import tempfile
 import unittest
 import zipfile
 from pathlib import Path
-
-import sys
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from akaine_build import android as stock
-from akaine_build import apk as build_android_client
+from akaine_build import apk
+from akaine_build.builder73 import (
+    DEFAULT_FEATURE_ORDER,
+    PATCH_ROOT_73,
+    BuildConfig,
+    _repack_unsigned_apk,
+    _validate_build_config,
+    build_routes_dict,
+    select_active_specs,
+)
+from akaine_build.elf_tools import FeatureSpec, PortLock, RevertManifest, apply_revert
+from akaine_build.phase_a import (
+    _SHARED_ROUTE_KS32,
+    decode_catalogue_key_bytes,
+    encode_shared_route_blob,
+    load_or_generate_catalogue_key,
+    validate_shared_api_url,
+)
 
 
 def digest(path: Path) -> str:
@@ -21,195 +38,152 @@ class AndroidClientBuilderTests(unittest.TestCase):
     def test_7_3_input_rejects_an_xapk_with_the_wrong_version(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            source = root / 'stock.xapk'
-            editor = root / 'editor.jar'
-            java = root / 'java.exe'
-            editor.write_bytes(b'editor')
-            java.write_bytes(b'java')
+            source = root / "stock.xapk"
+            editor = root / "editor.jar"
+            java = root / "java.exe"
+            editor.write_bytes(b"editor")
+            java.write_bytes(b"java")
             modules = stock.MODULES_73
-            with zipfile.ZipFile(source, 'w') as archive:
-                archive.writestr('manifest.json', json.dumps({
-                    'package_name': 'moe.low.arc',
-                    'version_name': '7.3.0',
-                    'version_code': '1210500',
-                    'split_apks': [{'file': name, 'id': value} for name, value in modules.items()],
-                    'split_configs': list(modules.values())[1:],
-                }))
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr(
+                    "manifest.json",
+                    json.dumps(
+                        {
+                            "package_name": "moe.low.arc",
+                            "version_name": "7.3.0",
+                            "version_code": "1210500",
+                            "split_apks": [{"file": name, "id": value} for name, value in modules.items()],
+                            "split_configs": list(modules.values())[1:],
+                        }
+                    ),
+                )
                 for name in modules:
-                    archive.writestr(name, b'test module')
-            with patch.object(stock, 'XAPK_73', (source.stat().st_size, digest(source))), \
-                 patch.object(stock, 'EDITOR', (editor.stat().st_size, digest(editor))), \
-                 patch.object(stock.subprocess, 'run') as run:
-                with self.assertRaisesRegex(ValueError, 'package/version/split identity'):
-                    stock.prepare_input(source, java, editor, root / 'out')
+                    archive.writestr(name, b"test module")
+            with patch.object(stock, "XAPK_73", (source.stat().st_size, digest(source))), patch.object(
+                stock, "EDITOR", (editor.stat().st_size, digest(editor))
+            ), patch.object(stock.subprocess, "run") as run:
+                with self.assertRaisesRegex(ValueError, "package/version/split identity"):
+                    stock.prepare_input(source, java, editor, root / "out")
                 run.assert_not_called()
-                self.assertFalse((root / 'out').exists())
+                self.assertFalse((root / "out").exists())
 
-    def test_replaces_payload_and_removes_old_v1_signature(self):
+    def test_apk_helpers_strip_signatures_and_guard_paths(self):
+        self.assertTrue(apk.is_signature_metadata("META-INF/MANIFEST.MF"))
+        self.assertTrue(apk.is_signature_metadata("META-INF/OLD.SF"))
+        self.assertTrue(apk.is_signature_metadata("META-INF/CERT.RSA"))
+        self.assertTrue(apk.is_signature_metadata("stamp-cert-sha256"))
+        self.assertFalse(apk.is_signature_metadata("AndroidManifest.xml"))
+        self.assertFalse(apk.is_signature_metadata("META-INF/services/foo"))
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            sample = root / "payload.bin"
+            sample.write_bytes(b"akaine-731")
+            self.assertEqual(apk.sha256_file(sample), hashlib.sha256(b"akaine-731").hexdigest())
+            self.assertEqual(apk.checked_path(sample), sample.resolve())
+            with self.assertRaisesRegex(ValueError, "traversal"):
+                apk.checked_path(root / ".." / "payload.bin")
+            with self.assertRaisesRegex(ValueError, "regular input/tool file"):
+                apk.checked_path(root / "missing.bin")
+            with self.assertRaisesRegex(ValueError, "fresh output directory"):
+                apk.checked_path(sample, fresh=True)
+
+    def test_validate_build_config_enforces_package_output_and_key_rules(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            source = root / "stock.xapk"
+            source.write_bytes(b"zip")
+            out_dir = root / "dist"
+            out_dir.mkdir()
+            ks = root / "release.p12"
+            ks.write_bytes(b"p12")
+
+            base = dict(
+                source=source,
+                output=out_dir,
+                api_url="https://api.example.com/",
+                ndk=root / "ndk",
+                build_tools=root / "bt",
+                java=root / "java",
+                jadx=root / "jadx.jar",
+                keep_stock_catalogue_key=True,
+                without_akfc=True,
+            )
+            resolved = _validate_build_config(BuildConfig(**base))
+            self.assertEqual(resolved, out_dir.resolve() / "Akaine-7.3.1.apk")
+
+            with self.assertRaisesRegex(ValueError, "Invalid Android package name"):
+                _validate_build_config(BuildConfig(**{**base, "package": "bad package"}))
+
+            with self.assertRaisesRegex(ValueError, "outside the repository"):
+                _validate_build_config(BuildConfig(**{**base, "output": apk.ROOT / "out.apk"}))
+
+            with self.assertRaisesRegex(ValueError, "--catalogue-key"):
+                _validate_build_config(BuildConfig(**{**base, "keep_stock_catalogue_key": False}))
+
+            with self.assertRaisesRegex(ValueError, "--key-header"):
+                _validate_build_config(BuildConfig(**{**base, "without_akfc": False}))
+
+            with self.assertRaisesRegex(ValueError, "--key-alias"):
+                _validate_build_config(BuildConfig(**{**base, "keystore": ks}))
+
+            with self.assertRaisesRegex(ValueError, "outside the repository"):
+                _validate_build_config(
+                    BuildConfig(
+                        **{**base, "keystore": apk.ROOT / "README.md", "key_alias": "release"}
+                    )
+                )
+
+    def test_repack_unsigned_apk_strips_signatures_and_defers_classes3_dex(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             source = root / "source.apk"
-            payload = root / "payload.bin"
-            plan = root / "plan.json"
             output = root / "unsigned.apk"
-            payload.write_bytes(b"patched-native")
-            with zipfile.ZipFile(source, "w") as apk:
-                apk.writestr("AndroidManifest.xml", b"manifest")
-                apk.writestr("lib/arm64-v8a/libcocos2dcpp.so", b"old-native")
-                apk.writestr("META-INF/OLD.SF", b"old-signature")
-                apk.writestr("stamp-cert-sha256", b"old-source-stamp")
-            plan.write_text(json.dumps({
-                "schema": build_android_client.SCHEMA,
-                "source_sha256": digest(source),
-                "required_entries": ["AndroidManifest.xml"],
-                "replacements": [{
-                    "archive_path": "lib/arm64-v8a/libcocos2dcpp.so",
-                    "file": "payload.bin",
-                    "sha256": digest(payload),
-                }],
-                "expected": {"package": "example.package"},
-            }), encoding="utf-8")
+            new_so = root / "libcocos2dcpp.so"
+            new_dex = root / "classes3.dex"
+            extra_so = root / "libakaine_mod73.so"
+            new_so.write_bytes(b"patched-core")
+            new_dex.write_bytes(b"dex3-bytes")
+            extra_so.write_bytes(b"mod73-bytes")
 
-            receipt = build_android_client.build(source, plan, root, output)
+            with zipfile.ZipFile(source, "w") as archive:
+                archive.writestr("AndroidManifest.xml", b"manifest")
+                archive.writestr("classes3.dex", b"old-dex3")
+                archive.writestr("lib/arm64-v8a/libcocos2dcpp.so", b"old-core")
+                archive.writestr("META-INF/OLD.SF", b"old-sig")
+                archive.writestr("stamp-cert-sha256", b"old-stamp")
 
-            with zipfile.ZipFile(output) as apk:
-                self.assertEqual(apk.read("lib/arm64-v8a/libcocos2dcpp.so"), b"patched-native")
-                self.assertNotIn("META-INF/OLD.SF", apk.namelist())
-                self.assertNotIn("stamp-cert-sha256", apk.namelist())
-                self.assertIn("AndroidManifest.xml", apk.namelist())
-            self.assertEqual(receipt["status"], "unsigned-built")
-            self.assertEqual(receipt["expected"]["package"], "example.package")
-            self.assertIn("stamp-cert-sha256", receipt["removed_signature_metadata"])
-
-    def test_source_guard_rejects_a_change_after_compilation(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / 'helper.py'
-            source.write_text('original')
-            hashes = {'helper.py': digest(source)}
-            with patch.object(build_android_client, 'ROOT', root):
-                build_android_client.verify_sources(hashes)
-                source.write_text('changed after native phase')
-                with self.assertRaisesRegex(ValueError, 'Source changed'):
-                    build_android_client.verify_sources(hashes)
-
-    def test_signing_uses_java_argv_and_stdin_for_paths_aliases_and_passwords(self):
-        import shutil
-        from types import SimpleNamespace
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory) / 'operator&build'
-            root.mkdir()
-            (root / 'lib').mkdir()
-            for name in ('zipalign.exe', 'java.exe', 'operator.p12', 'lib/apksigner.jar'):
-                (root / name).write_bytes(b'test-only')
-            with zipfile.ZipFile(root / 'unsigned.apk', 'w') as archive:
-                archive.writestr('assets/original.png', b'original')
-            def run(arguments):
-                if '-f' in arguments:
-                    shutil.copy2(root / 'unsigned.apk', root / 'aligned.apk')
-                return b''
-            def sign(arguments, **kwargs):
-                self.assertEqual(arguments[:3], [str(root / 'java.exe'), '-Dfile.encoding=UTF-8', '-jar'])
-                self.assertIn('owner&release', arguments)
-                self.assertNotIn('test-only-store', arguments)
-                self.assertEqual(kwargs['input'], 'test-only-store-viá»‡t\ntest-only-key\n'.encode())
-                shutil.copy2(root / 'aligned.apk', root / 'Akaine-7.3.1.apk')
-                return SimpleNamespace(returncode=0)
-            with patch.object(build_android_client, 'run_tool', side_effect=run), \
-                 patch.object(build_android_client.subprocess, 'run', side_effect=sign), \
-                 patch.object(build_android_client.getpass, 'getpass', side_effect=['test-only-store-viá»‡t', 'test-only-key']):
-                result = build_android_client.sign_apk(root, root, root / 'operator.p12', 'owner&release', root / 'java.exe')
-            self.assertEqual(result.name, 'Akaine-7.3.1.apk')
-
-    def test_rejects_wrong_source_hash(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "source.apk"
-            payload = root / "payload.bin"
-            plan = root / "plan.json"
-            source.write_bytes(b"not-an-apk")
-            payload.write_bytes(b"replacement")
-            plan.write_text(json.dumps({
-                "schema": build_android_client.SCHEMA,
-                "source_sha256": "0" * 64,
-                "replacements": [{
-                    "archive_path": "classes.dex",
-                    "file": "payload.bin",
-                    "sha256": digest(payload),
-                }],
-            }), encoding="utf-8")
-
-            with self.assertRaisesRegex(ValueError, "source APK hash mismatch"):
-                build_android_client.build(source, plan, root, root / "out.apk")
-
-    def test_accepts_guarded_source_entries_when_archive_hash_varies(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "source.apk"
-            payload = root / "payload.bin"
-            plan = root / "plan.json"
-            output = root / "unsigned.apk"
-            payload.write_bytes(b"new")
-            with zipfile.ZipFile(source, "w") as apk:
-                apk.writestr("AndroidManifest.xml", b"manifest")
-                apk.writestr("classes.dex", b"old")
-            manifest_hash = hashlib.sha256(b"manifest").hexdigest()
-            plan.write_text(json.dumps({
-                "schema": build_android_client.SCHEMA,
-                "source_entries": {"AndroidManifest.xml": manifest_hash},
-                "replacements": [{
-                    "archive_path": "classes.dex",
-                    "file": "payload.bin",
-                    "sha256": digest(payload),
-                }],
-            }), encoding="utf-8")
-
-            receipt = build_android_client.build(source, plan, root, output)
-
-            self.assertEqual(receipt["status"], "unsigned-built")
-
-    def test_applies_guarded_binary_patch(self):
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            source = root / "source.apk"
-            plan = root / "plan.json"
-            output = root / "unsigned.apk"
-            native = b"before-01234567"
-            patched = b"before-ABCD4567"
-            with zipfile.ZipFile(source, "w") as apk:
-                apk.writestr("lib/arm64-v8a/test.so", native)
-            plan.write_text(json.dumps({
-                "schema": build_android_client.SCHEMA,
-                "source_sha256": digest(source),
-                "binary_patches": [{
-                    "archive_path": "lib/arm64-v8a/test.so",
-                    "source_sha256": hashlib.sha256(native).hexdigest(),
-                    "output_sha256": hashlib.sha256(patched).hexdigest(),
-                    "operations": [{
-                        "label": "test-operation",
-                        "offset": 7,
-                        "before": b"0123".hex(),
-                        "after": b"ABCD".hex(),
-                    }],
-                }],
-            }), encoding="utf-8")
-
-            receipt = build_android_client.build(source, plan, root, output)
-
-            with zipfile.ZipFile(output) as apk:
-                self.assertEqual(apk.read("lib/arm64-v8a/test.so"), patched)
-            self.assertEqual(
-                receipt["binary_patch_labels"]["lib/arm64-v8a/test.so"],
-                ["test-operation"],
+            hashes = _repack_unsigned_apk(
+                source,
+                {
+                    "lib/arm64-v8a/libcocos2dcpp.so": new_so,
+                    "lib/arm64-v8a/libakaine_mod73.so": extra_so,
+                    "classes3.dex": new_dex,
+                },
+                output,
             )
 
-    def test_shared_route_xor_encodes_arbitrary_https_host_and_rejects_invalid(self):
-        from akaine_build.phase_a import (
-            _SHARED_ROUTE_KS32,
-            encode_shared_route_blob,
-            validate_shared_api_url,
-        )
+            self.assertEqual(hashes["classes3.dex"], digest(new_dex))
+            with zipfile.ZipFile(output, "r") as archive:
+                names = archive.namelist()
+                self.assertNotIn("META-INF/OLD.SF", names)
+                self.assertNotIn("stamp-cert-sha256", names)
+                self.assertEqual(names[-1], "classes3.dex")
+                self.assertEqual(archive.read("lib/arm64-v8a/libcocos2dcpp.so"), b"patched-core")
+                self.assertEqual(archive.read("lib/arm64-v8a/libakaine_mod73.so"), b"mod73-bytes")
+                self.assertEqual(archive.read("classes3.dex"), b"dex3-bytes")
 
+    def test_lock73_and_all_feature_specs_parse_cleanly(self):
+        lock = PortLock.load(PATCH_ROOT_73 / "lock73.json")
+        self.assertEqual(lock.version_label, "7.3.1")
+        self.assertIn("libcocos2dcpp.so", lock.binaries)
+        self.assertGreater(len(lock.symbols), 0)
+
+        spec_files = sorted((PATCH_ROOT_73 / "specs").glob("*.json"))
+        loaded_ids = [FeatureSpec.load_file(path).id for path in spec_files]
+        self.assertEqual(set(loaded_ids), set(DEFAULT_FEATURE_ORDER))
+
+    def test_shared_route_xor_encodes_arbitrary_https_host_and_rejects_invalid(self):
         before_hex = "00" * 54
         encoded = bytes.fromhex(encode_shared_route_blob("https://api.example.com/", before_hex))
         self.assertEqual(len(encoded), 54)
@@ -224,9 +198,6 @@ class AndroidClientBuilderTests(unittest.TestCase):
             validate_shared_api_url("https://very-long-api-subdomain.example.com/")
 
     def test_catalogue_key_loader_supports_generate_raw_hex_and_base64(self):
-        import base64
-        from akaine_build.phase_a import decode_catalogue_key_bytes, load_or_generate_catalogue_key
-
         with tempfile.TemporaryDirectory() as directory:
             key_path = Path(directory) / "catalogue.key"
             with self.assertRaises(FileNotFoundError):
@@ -240,27 +211,21 @@ class AndroidClientBuilderTests(unittest.TestCase):
                 decode_catalogue_key_bytes(b"too-short")
 
     def test_revert_manifest_round_trip_restores_exact_stock_bytes(self):
-        from akaine_build.elf_tools import RevertManifest, apply_revert
-
-        stock = b"HEADER" + b"A" * 16 + b"TAIL"
-        patched = b"HDR_ED" + b"A" * 4 + b"ZZZZ" + b"A" * 12 + b"INSERTED" + b"TAIL"
+        stock_bytes = b"HEADER" + b"A" * 16 + b"TAIL"
         manifest = RevertManifest(
             target_binary="libtest.so",
-            stock_sha256=hashlib.sha256(stock).hexdigest(),
+            stock_sha256=hashlib.sha256(stock_bytes).hexdigest(),
             inserted_slices=[{"offset": 22, "length": 8}],
             pre_shift_header_edits=[{"stock_offset": 0, "original_hex": b"HEADER".hex()}],
             byte_patches=[{"stock_offset": 10, "original_hex": b"AAAA".hex()}],
         )
-        # Apply byte patch onto a patched buffer that matches the revert order
-        buf = bytearray(stock)
+        buf = bytearray(stock_bytes)
         buf[10:14] = b"ZZZZ"
         buf[0:6] = b"HDR_ED"
         buf[22:22] = b"INSERTED"
-        self.assertEqual(apply_revert(bytes(buf), manifest), stock)
+        self.assertEqual(apply_revert(bytes(buf), manifest), stock_bytes)
 
     def test_builder73_routes_and_spec_selection(self):
-        from akaine_build.builder73 import BuildConfig, build_routes_dict, select_active_specs
-
         routes = build_routes_dict("https://api.example.com/")
         self.assertEqual(routes["login"], "https://api.example.com/auth/login")
         self.assertEqual(routes["aggregate"], "https://api.example.com/compose/aggregate?calls=")

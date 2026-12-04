@@ -2,27 +2,17 @@
 
 [English](../04-private-resources.md) | Tiếng Việt
 
-GitHub chứa mã nguồn và hướng dẫn này. Tải client gốc qua link APKPure trong
-chương 6. Bộ tài nguyên riêng cung cấp content, native catalogue và đầu vào
-AKFC tương ứng. NDK, Java và công cụ Android được cài tại đường dẫn do bạn
-chọn; không cần APK Akaine đã patch.
+GitHub chỉ giữ mã nguồn và tài liệu, không chứa asset game thương mại. File XAPK gốc Arcaea `7.3.1` (`1210500`) sẽ tải riêng ở [Chương 6](06-build-android-client.md), còn ở bước này bạn chuẩn bị bộ nội dung nền 7.3.1 của riêng mình (manifest, các file bundle part, catalogue và file tải từng bài).
 
 ![Chuỗi tin cậy của tài nguyên riêng trong chương 04](../../images/guides/04-private-resources-chain-of-trust.svg)
 
-## Nhận bộ tài nguyên
+## Lấy file nén bộ tài nguyên
 
-Nhận bộ tài nguyên riêng và SHA-256 dự kiến từ chủ dự án qua kênh riêng. Không yêu cầu
-hoặc đăng tài nguyên này trong GitHub Issue, Discussion, kênh server công khai hay group
-chat.
+Nhận file nén bộ tài nguyên riêng cùng mã SHA-256 64 ký tự qua kênh riêng—không xin hay chia sẻ tài nguyên game thương mại trên GitHub Issue, Discussion hay kênh chat công khai. Lưu file nén ở ngoài thư mục Git repo.
 
-Tải file nén về một vị trí bên ngoài Git repository.
+## Kiểm tra SHA-256 trước khi giải nén
 
-Nhà cung cấp phải gửi riêng hai thứ qua kênh riêng: file nén và giá trị SHA-256 gồm 64
-ký tự. Filename, file size hoặc screenshot không thay thế được hash.
-
-## Kiểm tra file nén đã tải
-
-Nhà cung cấp sẽ gửi SHA-256 dự kiến. Chạy:
+Tuyệt đối không giải nén nếu mã SHA-256 chưa khớp từng ký tự:
 
 ```powershell
 $kitArchive = Get-Item (Read-Host "Full path to the downloaded kit archive")
@@ -40,17 +30,11 @@ $kitArchive | Select-Object Name, Length, FullName
 $actualKitHash
 ```
 
-So sánh hash 64 ký tự hoàn chỉnh với giá trị mong đợi. Chữ hoa chữ thường không thành
-vấn đề; mọi ký tự phải khớp nhau. Nếu nó khác, hãy xóa file và yêu cầu nhà cung cấp thay
-thế đã được xác minh. Không giải nén hoặc chạy nó.
+Nếu hash lệch, xóa ngay file đó và tải lại bản chuẩn. Tên file hay dung lượng không thay được hash.
 
-`Get-Item` dừng nếu file đã chọn không tồn tại. `Get-FileHash` đọc toàn bộ file nén nên
-có thể mất một lúc. Hai block `if` biến hash thành stop gate thay vì yêu cầu so sánh
-bằng mắt.
+## Giải nén vào thư mục trống và kiểm tra manifest
 
-## Trích xuất và xác minh nội dung
-
-Sau khi hash lưu trữ khớp, hãy chọn nơi giải nén nó:
+Luôn giải nén vào thư mục trống để không lẫn file cũ từ bản trước:
 
 ```powershell
 $kitRoot = Read-Host "Full path for the extracted kit"
@@ -72,43 +56,34 @@ Expand-Archive `
 Get-Item (Join-Path $kitRoot "README.txt")
 ```
 
-Quy tắc folder rỗng ngăn file còn lại từ bộ cũ bị nhầm là file hiện tại.
-`Expand-Archive` giải nén mà không sửa file đã tải. Environment variable ghi lại folder
-đã chọn cho chương sau. Lệnh cuối phải tìm thấy `README.txt`.
-
-Bộ tài nguyên có manifest và script kiểm tra. Chạy command ghi trong `README.txt`. Kết
-quả phải xác nhận mọi file được khai báo đều tồn tại, đúng kích thước và đúng SHA-256.
-
-Mở instruction mà chưa chạy thứ gì trước:
+Đọc kỹ `README.txt` trước khi chạy bất kỳ lệnh nào bên trong:
 
 ```powershell
 Get-Content (Join-Path $kitRoot "README.txt")
 ```
 
-Chỉ chạy verification command được gọi tên trong đó. Không chạy executable hoặc
-maintenance script chỉ vì nó có mặt trong file nén.
+Chạy đúng lệnh kiểm tra manifest ghi trong `README.txt` và đảm bảo mọi file khai báo đều có mặt, khớp kích thước và SHA-256. Thiếu hoặc lệch bất kỳ file nào thì dừng xử lý ngay.
 
-Không tiếp tục nếu quá trình xác minh báo cáo file bị thiếu hoặc không khớp.
+## Kiểm tra bộ file nền 7.3.1
 
-## Kiểm bộ đầu vào 7.3.1
+Xác nhận bộ tài nguyên có đủ các thành phần khớp cùng một đợt phát hành 7.3.1:
 
-Kiểm bộ tài nguyên có manifest bundle, các phần .cb, songlist, packlist và song_metadata.json của cùng bản nội dung. [Chương 6](06-build-android-client.md) tải XAPK gốc và công cụ gộp riêng.
+- bundle manifest (`<version>.json`) và các file part `.cb`
+- `songs/songlist` và `songs/packlist`
+- `song_metadata.json` cùng các file nhạc/chart tải từng bài
+
+[Chương 6](06-build-android-client.md) sẽ tải XAPK gốc và gộp APK riêng.
 
 ## Giữ bộ tài nguyên riêng tư
 
-- Không commit bộ tài nguyên vào Git hoặc GitHub.
-- Không upload nó lên public file server.
-- Không phân phối lại nó trừ khi bạn được sự cho phép của mọi chủ sở hữu có liên quan.
-- Không lưu trữ credentials sản xuất hoặc cơ sở dữ liệu người chơi trong cùng một
-  thư mục.
-- Có quyền truy cập bộ tài nguyên không đồng nghĩa với quyền phân phối lại nội dung.
+- Không commit lên Git hay upload lên host công khai.
+- Không phân phối lại asset thương mại nếu không có quyền từ chủ sở hữu.
+- Tách thư mục chứa credential production và database SQLite người chơi ra khỏi thư mục bộ tài nguyên.
 
-## Kiểm tra công việc của bạn
+## Checklist trước khi qua chương sau
 
-- Hash lưu trữ khớp với giá trị mong đợi từ nhà cung cấp.
-- Kiểm tra manifest sau giải nén đã pass.
-- Bộ tài nguyên nằm ngoài Git repository.
-- `AKAINE_KIT_ROOT` trỏ tới thư mục đã giải nén và xác minh.
+- SHA-256 của file nén khớp hoàn toàn trước khi giải nén.
+- Kiểm tra manifest sau giải nén pass không thiếu/lệch file.
+- `AKAINE_KIT_ROOT` trỏ đúng thư mục đã xác minh nằm ngoài Git repo.
 
-Các chương sau sẽ chỉ rõ file nào trong bộ tài nguyên được sử dụng. Đừng tự đoán mục
-đích hoặc chạy script chưa được hướng dẫn nhắc tới.
+Tiếp theo: [Lưu và phân phối bundle, bài hát và protected chart](05-cloudflare-content.md).

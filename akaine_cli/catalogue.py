@@ -9,6 +9,7 @@ import unicodedata
 QA73_PACKAGE = 'akai.arc.qa73'
 QA73_VERSION = '7.3.1'
 PACKAGE_VERSIONS = {'akai.arc.lmao': QA73_VERSION, QA73_PACKAGE: QA73_VERSION}
+PACKAGE = re.compile(r'[A-Za-z][A-Za-z0-9_]*(?:\.[A-Za-z][A-Za-z0-9_]*){1,15}\Z')
 BUNDLE_PATTERNS = {QA73_VERSION: r'7\.3\.1\.[1-9][0-9]{0,8}'}
 CLASSES = {'pst': 0, 'prs': 1, 'ftr': 2, 'byd': 3, 'etr': 4}
 ID = re.compile(r'[A-Za-z0-9][A-Za-z0-9_-]{0,63}\Z')
@@ -32,9 +33,18 @@ def text_values(value):
     return []
 
 
-def read_file(adb, deadline, key, package='akai.arc.lmao'):
-    if not isinstance(package, str) or package not in PACKAGE_VERSIONS:
+def is_valid_package(package):
+    return isinstance(package, str) and bool(PACKAGE.fullmatch(package))
+
+
+def package_version(package):
+    if not is_valid_package(package):
         raise ValueError('Unsupported catalogue package.')
+    return PACKAGE_VERSIONS.get(package, QA73_VERSION)
+
+
+def read_file(adb, deadline, key, package='akai.arc.lmao'):
+    package_version(package)
     path, limit = FILES[key]
     # Control/status uses shell v2. Raw file bytes use exec-out without a shell,
     # avoiding the trailing newline introduced by this device's shell channel.
@@ -57,22 +67,20 @@ def read_file(adb, deadline, key, package='akai.arc.lmao'):
 
 
 def bundle_version_pattern(package, application_version=None):
-    if not isinstance(package, str) or package not in PACKAGE_VERSIONS:
-        raise ValueError('Unsupported catalogue package.')
+    expected_version = package_version(package)
     if application_version is None:
-        application_version = PACKAGE_VERSIONS[package]
-    allowed = (PACKAGE_VERSIONS[package],)
+        application_version = expected_version
+    allowed = (expected_version,)
     if not isinstance(application_version, str) or application_version not in allowed:
         raise ValueError('Unsupported catalogue application version for this package.')
     return BUNDLE_PATTERNS[application_version]
 
 
 def load(adb, deadline, package='akai.arc.lmao', *, application_version=None):
-    if not isinstance(package, str) or package not in PACKAGE_VERSIONS:
-        raise ValueError('Unsupported catalogue package.')
+    expected_version = package_version(package)
     version_pattern = bundle_version_pattern(package, application_version)
     if application_version is None:
-        application_version = PACKAGE_VERSIONS[package]
+        application_version = expected_version
     raw_meta = read_file(adb, deadline, 'meta', package=package)
     meta = json.loads(raw_meta)
     if (not isinstance(meta, dict) or meta.get('applicationVersionNumber') != application_version or

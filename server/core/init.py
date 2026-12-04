@@ -367,7 +367,23 @@ class FileChecker:
                         f'Fail to update the file `{db_path}`.')
                     return False
 
+            self._ensure_user_profile_columns(db_path)
+
         return True
+
+    def _ensure_user_profile_columns(self, db_path: str) -> None:
+        required_columns = (
+            ('is_allow_marketing_email', 'int default 0'),
+            ('is_profile_public', 'int default 1'),
+            ('showcase_characters', "text default '[-1,-1,-1]'"),
+        )
+        with Connect(db_path, logger=self.logger) as c:
+            existing = {row[1] for row in c.execute('PRAGMA table_info(user)').fetchall()}
+            if not existing:
+                return
+            for col_name, col_def in required_columns:
+                if col_name not in existing:
+                    c.execute(f'ALTER TABLE user ADD COLUMN {col_name} {col_def}')
 
     def check_update_database(self) -> bool:
         return (self._check_update_database_main() and self._check_update_database_log()

@@ -14,17 +14,27 @@ def version(command: str, *arguments: str) -> str | None:
     executable = shutil.which(command)
     if not executable:
         return None
-    result = subprocess.run(
-        [executable, *arguments], capture_output=True, text=True, timeout=15
-    )
+    try:
+        result = subprocess.run(
+            [executable, *arguments], capture_output=True, text=True, timeout=15
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    if result.returncode != 0:
+        return None
     output = (result.stdout or result.stderr).strip().splitlines()
-    return output[0] if result.returncode == 0 and output else "available"
+    return output[0] if output else "available"
 
 
 def sdk_tool(name: str) -> str | None:
-    direct = version(name, "version" if name == "apksigner" else "-h")
-    if direct:
-        return direct
+    if name == "apksigner":
+        direct = version(name, "version")
+        if direct:
+            return direct
+    else:
+        executable = shutil.which(name)
+        if executable:
+            return executable
     sdk = os.environ.get("ANDROID_SDK_ROOT") or os.environ.get("ANDROID_HOME")
     if not sdk:
         return None
@@ -37,7 +47,7 @@ def sdk_tool(name: str) -> str | None:
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--ci", action="store_true", help="require only public CI tools")
+    parser.add_argument("--ci", action="store_true", help="require public CI tools (git, python, node)")
     parser.add_argument(
         "--android",
         action="store_true",
@@ -56,6 +66,8 @@ def main() -> int:
     for name, value in checks.items():
         print(f"{'OK' if value else 'MISSING':7} {name:10} {value or ''}")
     required = ["git", "python"]
+    if args.ci:
+        required.append("node")
     if args.android:
         required.extend(("java", "adb", "zipalign", "apksigner"))
     missing = [name for name in required if not checks[name]]
