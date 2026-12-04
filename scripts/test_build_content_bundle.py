@@ -190,6 +190,37 @@ class ContentBundleBuilderTests(unittest.TestCase):
             self.assertIn("song-pack-missing:song:deleted-pack", result.stdout)
             self.assertFalse((root / "output").exists())
 
+    def test_rejects_missing_catalogue_key_even_when_overlay_skips_catalogue_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            source, _ = self.make_source(root)
+            overlay = root / "overlay"
+            overlay.mkdir()
+            (overlay / "misc_only.bin").write_bytes(b"asset-only")
+            result = subprocess.run(
+                [
+                    sys.executable,
+                    str(BUILDER),
+                    "--source",
+                    str(source),
+                    "--overlay",
+                    str(overlay),
+                    "--output",
+                    str(root / "output"),
+                    "--alias",
+                    "guide-test",
+                    "--version",
+                    "7.3.1.2",
+                    "--catalogue-key",
+                    str(root / "nonexistent.key"),
+                ],
+                text=True,
+                capture_output=True,
+            )
+            self.assertNotEqual(result.returncode, 0)
+            self.assertIn("catalogue-key-required", result.stdout)
+            self.assertFalse((root / "output").exists())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

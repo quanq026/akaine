@@ -78,6 +78,29 @@ class AKFCSourceTests(unittest.TestCase):
         self.assertIn("p_EVP_AEAD_CTX_open = akfc_EVP_AEAD_CTX_open", source)
         self.assertNotIn('dlopen("libcrypto.so"', source)
 
+    def test_boringssl_script_accepts_ndk_flag_and_optional_work(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            ndk = root / "ndk"
+            bin_dir = ndk / "toolchains/llvm/prebuilt/linux-x86_64/bin"
+            bin_dir.mkdir(parents=True)
+            (bin_dir / "llvm-objcopy").write_bytes(b"")
+            (bin_dir / "llvm-nm").write_bytes(b"")
+            cmake_dir = ndk / "build/cmake"
+            cmake_dir.mkdir(parents=True)
+            (cmake_dir / "android.toolchain.cmake").write_text("", encoding="utf-8")
+
+            parsed = build_boringssl_android.parse_args(
+                ["--ndk", str(ndk), "--output", str(root / "out/libakfc-crypto.a")]
+            )
+            self.assertEqual(parsed.ndk, ndk)
+            self.assertIsNone(parsed.work)
+            resolved_ndk, objcopy, nm, toolchain = build_boringssl_android.resolve_ndk_tools(parsed.ndk)
+            self.assertEqual(resolved_ndk, ndk.resolve())
+            self.assertEqual(objcopy.name, "llvm-objcopy")
+            self.assertEqual(nm.name, "llvm-nm")
+            self.assertEqual(toolchain.name, "android.toolchain.cmake")
+
 
 if __name__ == "__main__":
     unittest.main()

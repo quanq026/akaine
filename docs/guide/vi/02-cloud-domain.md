@@ -1,51 +1,33 @@
-# Tạo cloud server và kết nối tên miền
+# Tạo cloud server và nối tên miền
 
 [English](../02-cloud-domain.md) | Tiếng Việt
 
-Chương này tạo các tài khoản cloud, khởi động Linux server và nối server với tên miền
-của bạn. Khi hoàn tất, server có một public IP cố định và `api.your-domain` phân giải
-qua Cloudflare.
+Chương này dựng tài khoản cloud, khởi tạo VPS Ubuntu 24.04 trên Lightsail và nối tên miền qua Cloudflare. Làm xong chương này, bạn sẽ SSH được vào static IP cố định và phân giải `api.your-domain` qua Cloudflare.
 
 ![Lộ trình chương 02 về cloud và tên miền](../../images/guides/02-cloud-domain-roadmap.svg)
 
 ## Thời gian và chi phí
 
-Lên kế hoạch từ 45 đến 90 phút, cộng với thời gian chờ xác minh tài khoản.
+Dự trù khoảng 45–90 phút, cộng thời gian chờ xác minh tài khoản.
 
-Nếu tài khoản AWS mới của bạn có Free plan, hãy chọn nó khi đăng ký. AWS hiện cấp 100
-USD credit ban đầu và cho phép nhận thêm tối đa 100 USD. Free plan kéo dài tối đa sáu
-tháng hoặc tới khi credit hết. Lightsail plan dùng trong hướng dẫn có giá niêm yết 12
-USD/tháng, nên credit có thể chi trả giai đoạn làm quen ban đầu.
+Nếu tạo tài khoản AWS mới, chọn gói **Free** khi đăng ký nếu được hiện. Hiện tại AWS tặng 100 USD credit ban đầu (có thể nhận thêm tới 100 USD), dùng trong tối đa 6 tháng hoặc tới khi hết credit. Gói Lightsail 2 GB trong guide niêm yết 12 USD/tháng nên credit dư sức gánh giai đoạn dựng và test ban đầu.
 
-Công dân Việt Nam từ 18 đến 23 tuổi có thể đăng ký miễn phí một tên miền `.id.vn` trong
-hai năm. iNET là một trong những nhà đăng ký `.vn` tham gia và xác minh tính đủ điều
-kiện với eKYC. Nếu bạn không đủ điều kiện, iNET và các nhà đăng ký khác thường đưa ra
-khuyến mại tên miền giá rẻ bắt đầu từ khoảng 40.000 đồng; luôn kiểm tra cả năm đầu tiên
-và giá gia hạn trước khi mua.
+Công dân Việt Nam từ 18–23 tuổi được đăng ký miễn phí một tên miền `.id.vn` trong 2 năm qua các nhà đăng ký `.vn` như iNET (xác minh eKYC). Nếu không thuộc diện miễn phí, bạn có thể mua tên miền giá rẻ từ khoảng 40.000đ—nhớ xem cả **giá gia hạn** chứ đừng nhìn mỗi giá năm đầu.
 
-Cloudflare DNS, CDN và SSL đều miễn phí. R2 Standard bao gồm 10 GB dung lượng lưu trữ
-mỗi tháng, một triệu thao tác ghi và mười triệu thao tác đọc mỗi tháng. Dung lượng bổ
-sung là 0,015 USD mỗi GB-tháng và đường ra Internet từ R2 là miễn phí. Việc triển khai
-Akaine nhỏ thường sẽ ở mức dưới 1 USD/tháng cho R2.
+Cloudflare DNS, CDN và SSL miễn phí. R2 Standard miễn phí 10 GB-tháng lưu trữ, 1 triệu lượt ghi và 10 triệu lượt đọc mỗi tháng, không tính phí băng thông egress; phần vượt chỉ 0,015 USD/GB-tháng. Một server Akaine nhỏ thường tốn dưới 1 USD/tháng tiền R2.
 
-Sau sáu tháng, bạn có thể nâng cấp AWS lên mức sử dụng trả phí, chuyển sang nhà cung cấp
-VPS khác hoặc tắt server. Xuất server và cơ sở dữ liệu của bạn trước khi gói AWS miễn
-phí hết hạn; tài khoản gói miễn phí đã hết hạn có thể không thể truy cập được.
+Trước khi gói AWS Free hết hạn, nhớ export cấu hình server và database SQLite ra ngoài vì tài khoản free hết hạn có thể bị khóa truy cập.
 
-## Bạn cần
+## Cần chuẩn bị
 
-- địa chỉ email bạn kiểm soát;
-- số điện thoại để xác minh tài khoản;
-- thẻ thanh toán được AWS và nhà đăng ký của bạn chấp nhận;
-- trình quản lý mật khẩu;
-- tài khoản AWS đủ điều kiện nhận tín dụng hoặc phương thức thanh toán để sử dụng có trả
-  phí sau này.
+- địa chỉ email bạn đang quản lý
+- số điện thoại nhận mã xác minh
+- thẻ thanh toán được AWS và nhà đăng ký tên miền chấp nhận
+- một trình quản lý mật khẩu (password manager)
 
-## Cách làm theo chương này
+## Cách làm chương này
 
-Bước 1 đến 8 và bước 10 được thực hiện trong trình duyệt. Bước 9 và 11 được thực hiện
-trong Windows PowerShell. Hãy giữ một ghi chú setup riêng trong password manager chỉ
-với các giá trị không bí mật sau:
+Bước 1–8 và Bước 10 thao tác trên trình duyệt; Bước 9 và Bước 11 chạy trong Windows PowerShell. Lưu tạm 4 dòng không nhạy cảm sau vào ghi chú trong password manager để đỡ gõ lại ở các chương sau:
 
 ```text
 MY_DOMAIN=
@@ -54,166 +36,114 @@ LIGHTSAIL_REGION=
 LIGHTSAIL_INSTANCE=akaine-server
 ```
 
-Không đặt password, recovery code, SSH private key hoặc AWS credential vào ghi chú đó.
-Hoàn thành từng bước đánh số trước khi chuyển bước. Trang còn ghi `Pending`, `Creating`
-hoặc `Verifying` chưa vượt qua gate.
+Không lưu mật khẩu, recovery code, SSH private key hay AWS key vào ghi chú này. Chờ mọi trạng thái `Pending`, `Creating`, `Verifying` xong hẳn rồi hãy sang bước kế tiếp.
 
-## Bước 1: tạo và bảo mật tài khoản Cloudflare
+## Bước 1: tạo và bật bảo mật Cloudflare
 
-1. Mở `dash.cloudflare.com` trong trình duyệt của bạn.
-2. Chọn **Đăng ký**.
-3. Nhập địa chỉ email của dự án và một mật khẩu duy nhất.
-4. Xác minh email Cloudflare gửi cho bạn.
-5. Trong bảng điều khiển, hãy mở menu hồ sơ của bạn, sau đó **Hồ sơ của tôi** → **Xác
-   thực**.
-6. Kích hoạt xác thực hai yếu tố. Ứng dụng xác thực sẽ thích hợp hơn SMS.
-7. Lưu mã khôi phục trong trình quản lý mật khẩu của bạn hoặc bản sao lưu ngoại route.
+1. Mở `dash.cloudflare.com` rồi bấm **Sign up**.
+2. Nhập email dự án + mật khẩu riêng và xác minh email.
+3. Vào menu tài khoản → **My Profile** → **Authentication**.
+4. Bật xác thực 2 bước (2FA, nên dùng app Authenticator thay vì SMS) và cất mã khôi phục an toàn.
 
-Không tiếp tục cho đến khi bạn có thể đăng xuất và đăng nhập lại bằng xác thực hai yếu
-tố.
+Đăng xuất rồi đăng nhập lại một lần bằng 2FA để chắc chắn mọi thứ hoạt động.
 
 ## Bước 2: đăng ký tên miền
 
-### `.id.vn` miễn phí thông qua iNET
+### Tên miền `.id.vn` miễn phí qua iNET (Việt Nam, 18–23 tuổi)
 
-Sử dụng tùy chọn này nếu bạn là công dân Việt Nam từ 18 đến 23 tuổi và chưa nhận ưu đãi
-`.id.vn` miễn phí.
+1. Mở iNET OnePortal và chọn mục đăng ký `.id.vn` miễn phí.
+2. Đăng nhập/tạo tài khoản iNET rồi làm eKYC (CCCD + khuôn mặt).
+3. Tìm tên `.id.vn` muốn dùng, hoàn tất bản khai chủ thể và chờ tên miền chuyển sang trạng thái hoạt động.
 
-1. Mở iNET OnePortal và chọn dịch vụ đăng ký `.id.vn` miễn phí.
-2. Đăng nhập hoặc tạo tài khoản iNET.
-3. Hoàn tất eKYC bằng tài liệu nhận dạng và xác minh khuôn mặt của riêng bạn.
-4. Tìm kiếm tên `.id.vn` mà bạn muốn.
-5. Hoàn thành việc khai báo chủ sở hữu và nộp hồ sơ đăng ký.
-6. Đợi trạng thái tên miền hoạt động trong iNET.
-
-Mỗi người đủ điều kiện có thể nhận được một `.id.vn` miễn phí, vì vậy hãy chọn tên cẩn
-thận. Chương trình hiện tại bao gồm tên miền trong hai năm. Trước khi khoảng thời gian
-đó kết thúc, hãy kiểm tra các điều khoản gia hạn hoặc chuẩn bị chuyển sang miền khác.
+Mỗi người chỉ nhận được 1 tên `.id.vn` miễn phí trong 2 năm nên hãy chọn tên ngắn gọn—lưu ý URL gốc `https://api.<domain>/` không được vượt quá 31 ký tự ASCII vì giới hạn khe route trong client Android 7.3.1.
 
 ### Tên miền trả phí
 
-Nếu bạn không đủ điều kiện, hãy mua miền phù hợp ít tốn kém nhất từ ​​iNET hoặc nhà đăng
-ký khác. Giá khuyến mãi có thể trên dưới 40.000đ nhưng giá gia hạn có thể khác nhau.
-Tránh chọn miền chỉ vì năm đầu tiên giá rẻ.
+Mua một tên miền ngắn, giá hợp lý ở iNET hoặc nhà đăng ký bạn quen dùng; nhớ kiểm tra cả giá năm đầu lẫn giá gia hạn.
 
-Viết tên miền thực của bạn vào đây trước khi tiếp tục:
+Ghi lại domain thật vào ghi chú setup:
 
 ```text
 MY_DOMAIN=____________________________
 ```
 
-Lưu domain đã chọn vào ghi chú setup riêng. Các chương sau dùng `your-domain` và
-`example.com` làm placeholder; không chuỗi nào trong số đó được xuất hiện trong DNS
-record hoặc APK thật.
+Đừng bao giờ đưa chuỗi mẫu `your-domain` hay `example.com` vào bản ghi DNS hoặc APK thật.
 
-## Bước 3: kết nối tên miền với Cloudflare
+## Bước 3: nối tên miền vào Cloudflare
 
-1. Trong bảng điều khiển Cloudflare, hãy mở **Trang web** và chọn **Thêm miền**.
-2. Nhập tên miền bạn đã đăng ký và chọn gói miễn phí.
-3. Cloudflare quét các bản ghi DNS hiện có. Tiếp tục đến trang server tên.
-4. Cloudflare hiển thị hai server tên được chỉ định. Giữ trang này mở.
-5. Trong iNET hoặc trang quản lý tên miền của nhà đăng ký của bạn, hãy thay thế server
-   tên hiện có bằng hai server tên Cloudflare.
-6. Quay lại Cloudflare và chọn **Kiểm tra server tên ngay**.
+1. Trong Cloudflare, vào **Websites** → **Add a domain**.
+2. Nhập domain vừa mua và chọn gói **Free**.
+3. Qua bước quét DNS tới màn hình hiện 2 nameserver Cloudflare cấp, giữ nguyên tab này.
+4. Sang trang quản lý tên miền ở iNET (hoặc nhà đăng ký của bạn), đổi nameserver hiện tại thành 2 nameserver của Cloudflare.
+5. Quay lại Cloudflare và bấm **Check nameservers now**.
 
-Nếu DNSSEC đã được bật tại nhà đăng ký, hãy tắt nó trước khi thay đổi server tên. Chỉ
-bật lại DNSSEC trong Cloudflare sau khi vùng này hoạt động.
+Nếu nhà đăng ký đang bật sẵn DNSSEC, tắt nó đi trước khi đổi nameserver; đợi domain kích hoạt xong trên Cloudflare rồi mới bật lại DNSSEC.
 
-### Kiểm tra thay đổi nameserver
+### Kiểm tra nameserver đã kích hoạt
 
-Mở tên miền trong Cloudflare. Trang Tổng quan phải có nội dung **Đang hoạt động** chứ
-không phải "Đang chờ cập nhật server tên". Không tạo hồ sơ sản xuất trong khi khu vực
-đang chờ xử lý.
+Mở trang **Overview** của domain trên Cloudflare. Chờ tới khi hiện **Active** (không còn "Pending nameserver update") rồi mới tạo bản ghi DNS.
 
-## Bước 4: tạo và bảo mật tài khoản AWS
+## Bước 4: tạo và bật bảo mật AWS
 
-1. Mở `aws.amazon.com` và chọn **Tạo tài khoản AWS**.
-2. Hoàn tất xác minh email, thông tin liên hệ, xác minh thanh toán và xác minh điện
-   thoại.
-3. Chọn gói AWS Free nếu gói này được cung cấp và bạn đang sử dụng thời hạn tín dụng sáu
-   tháng. Chỉ chọn gói trả phí nếu bạn cần các dịch vụ không có trong gói miễn phí hoặc
-   muốn server tiếp tục sau thời gian miễn phí.
-4. Đăng nhập vào Bảng điều khiển quản lý AWS với tư cách là chủ sở hữu tài khoản.
-5. Mở menu tài khoản → **Credentials bảo mật**.
-6. Kích hoạt MFA cho người dùng root và lưu trữ thông tin khôi phục một cách an toàn.
-7. Mở **Quản lý hóa đơn và chi phí** và xác nhận số dư tín dụng cũng như ngày hết hạn.
-8. Nếu bạn chọn gói trả phí, hãy mở **Ngân sách** → **Tạo ngân sách** và tạo ngân sách
-   hàng tháng 20 USD với thông báo qua email ở mức 50%, 80% và 100%.
+1. Vào `aws.amazon.com` → **Create an AWS Account** và hoàn tất xác minh email, thẻ, điện thoại.
+2. Chọn gói **Free** nếu có để dùng 6 tháng credit, hoặc gói **Paid** nếu bạn muốn chạy liên tục không lo hết hạn free plan.
+3. Đăng nhập AWS Console, mở menu tài khoản → **Security credentials**, bật **MFA** cho root user.
+4. Mở **Billing and Cost Management** để xem số dư credit và ngày hết hạn.
+5. Nếu dùng gói trả phí, vào **Budgets** → **Create budget** tạo cảnh báo 20 USD/tháng ở các mốc 50%, 80%, 100%.
 
-Không bao giờ tạo khóa truy cập cho người dùng root AWS. Credentials về quản trị
-trình duyệt và tự động hóa sẽ được xử lý riêng.
+Tuyệt đối không tạo access key cho AWS root user.
 
 ## Bước 5: tạo server Lightsail
 
-1. Trong thanh tìm kiếm Bảng điều khiển AWS, nhập `Lightsail` và mở nó.
-2. Chọn **Tạo phiên bản**.
-3. Trong **Vị trí phiên bản**, hãy chọn khu vực gần nhất có nhiều người chơi nhất. Đối
-   với khán giả Việt Nam/Đông Nam Á, hãy chọn ** Singapore**.
-4. Chọn **Linux/Unix**.
-5. Chọn **Chỉ hệ điều hành**, sau đó chọn **Ubuntu 24.04 LTS**.
-6. Trong phần instance plan, chọn Linux plan có:
+1. Gõ `Lightsail` vào thanh tìm kiếm AWS Console rồi mở ra.
+2. Bấm **Create instance**.
+3. Ở mục **Instance location**, chọn region gần người chơi nhất (**Singapore** cho Việt Nam / Đông Nam Á).
+4. Chọn **Linux/Unix** → **OS Only** → **Ubuntu 24.04 LTS**.
+5. Chọn gói 2 GB:
    - public IPv4
-   - RAM 2 GB
-   - 2 vCPU
-   - SSD 60 GB
-   - giá 12 USD/tháng tại thời điểm viết hướng dẫn
-7. Nhập `akaine-server` làm version name.
-8. Chọn **Tạo phiên bản**.
+   - 2 GB RAM, 2 vCPU, 60 GB SSD
+   - giá niêm yết 12 USD/tháng
+6. Đặt tên instance là `akaine-server` rồi bấm **Create instance**.
 
-Đợi cho đến khi trạng thái phiên bản trở thành **Đang chạy**.
+Chờ trạng thái chuyển sang **Running**, sau đó bấm vào instance một lần để xác nhận đúng blueprint **Ubuntu 24.04 LTS** và đúng region. Nếu chọn nhầm image, xóa tạo lại ngay lúc máy còn trắng.
 
-Mở instance một lần và xác nhận blueprint là Ubuntu 24.04 LTS, region đúng với lựa chọn
-của bạn. Nếu một trong hai sai, hãy thay instance mới còn rỗng ngay lúc này thay vì sửa
-mọi command phía sau cho một image ngoài dự kiến.
+## Bước 6: gắn static IP cố định
 
-## Bước 6: tạo địa chỉ IP cố định
+IPv4 mặc định của Lightsail có thể đổi sau khi stop/start máy. Gắn cho nó một IP cố định:
 
-IPv4 công khai mặc định có thể thay đổi sau khi dừng/bắt đầu. DNS phải trỏ đến một địa
-chỉ không thay đổi.
-
-1. Trong Lightsail, mở **Mạng** từ menu bên trái.
-2. Chọn **Tạo IP tĩnh**.
-3. Chọn cùng khu vực Singapore.
-4. Gắn nó vào `akaine-server`.
-5. Đặt tên là `akaine-server-ip` và chọn **Tạo**.
-6. Sao chép địa chỉ IPv4 vào trình quản lý mật khẩu hoặc ghi chú thiết lập của bạn.
+1. Trong Lightsail, vào **Networking** → **Create static IP**.
+2. Chọn cùng region (Singapore), gắn vào `akaine-server`, đặt tên `akaine-server-ip` rồi bấm **Create**.
+3. Copy IPv4 đó vào ghi chú setup:
 
 ```text
 SERVER_IP=____________________________
 ```
 
-Ghi địa chỉ chính xác dưới dạng bốn số thập phân cách nhau bằng dấu chấm. Trang static
-IP phải cho thấy nó đã attach vào `akaine-server`; static IP chưa attach không bảo vệ
-địa chỉ instance khỏi thay đổi.
+Kiểm tra lại trang static IP đã hiện trạng thái gắn vào `akaine-server`.
 
-## Bước 7: tải xuống khóa SSH của bạn
+## Bước 7: tải SSH key
 
-1. Trong Lightsail, mở **Tài khoản** → **Khóa SSH**.
-2. Trong khu vực Singapore, tải xuống khóa riêng mặc định.
-3. Di chuyển file `.pem` đã tải xuống vào một thư mục riêng mà bạn chọn.
-4. Không bao giờ tải file này lên GitHub, Discord hoặc bộ lưu trữ đám mây mà không được
-   mã hóa mạnh.
+1. Trong Lightsail, vào **Account** → **SSH keys**.
+2. Tải default private key của đúng region (Singapore).
+3. Chuyển file `.pem` vào một thư mục riêng tư trên PC. Không đẩy lên GitHub, Discord hay drive chưa mã hóa.
 
-## Bước 8: định cấu hình tường lửa Lightsail
+## Bước 8: cấu hình firewall Lightsail
 
-Mở `akaine-server` → **Mạng** → **Tường lửa IPv4**. Xóa quyền truy cập SSH rộng rãi và
-tạo các quy tắc sau:
+Mở `akaine-server` → **Networking** → **IPv4 Firewall**. Khóa SSH chỉ cho IP của bạn thay vì mở `0.0.0.0/0`:
 
-| Mục đích | Giao thức | Cảng | Nguồn được phép |
+| Mục đích | Giao thức | Port | Nguồn được phép |
 | --- | --- | --- | --- |
-| Quản trị SSH | TCP | 22 | IPv4 công cộng hiện tại của bạn, theo sau là `/32` |
-| Chuyển hướng web | TCP | 80 | Tất cả địa chỉ IPv4 |
-| API HTTPS | TCP | 443 | Tất cả địa chỉ IPv4 |
-| Liên kết chơi | UDP | 10900 | Tất cả địa chỉ IPv4, chỉ khi bạn bật Link Play |
-| Liên kết chơi | TCP | 10901 | Tất cả địa chỉ IPv4, chỉ khi bạn bật Link Play |
+| Quản trị SSH | TCP | 22 | IPv4 công cộng hiện tại của bạn + `/32` |
+| Redirect HTTP | TCP | 80 | All IPv4 addresses |
+| API HTTPS | TCP | 443 | All IPv4 addresses |
+| Link Play (multiplayer legacy, tùy chọn) | UDP | 10900 | All IPv4 addresses (bỏ qua nếu không chạy Link Play) |
+| Link Play (multiplayer legacy, tùy chọn) | TCP | 10901 | All IPv4 addresses (bỏ qua nếu không chạy Link Play) |
 
-Để tìm IPv4 công cộng hiện tại của bạn, hãy tìm kiếm `what is my IP` trong trình duyệt
-của bạn. Nếu nó hiển thị `203.0.113.10`, hãy nhập `203.0.113.10/32`. Khi IP nhà của bạn
-thay đổi, hãy cập nhật quy tắc này trước khi thử lại SSH.
+Tìm `what is my IP` trên trình duyệt để lấy IPv4 hiện tại (ví dụ `203.0.113.10` → nhập `203.0.113.10/32`). Server 7.3.1 chơi solo không cần mở port `10900` hay `10901`. Khi mạng nhà bạn đổi IP, chỉ cần cập nhật lại rule `/32` cho port 22—đừng mở port 22 cho cả Internet.
 
-## Bước 9: kiểm tra SSH từ Windows
+## Bước 9: thử SSH từ Windows
 
-Mở PowerShell. Command sẽ hỏi key và static IP:
+Mở PowerShell và kết nối bằng file `.pem` cùng static IP:
 
 ```powershell
 $sshKey = Get-Item (Read-Host "Full path to the downloaded SSH private key")
@@ -226,43 +156,28 @@ if ($serverIp -notmatch '^(?:\d{1,3}\.){3}\d{1,3}$') {
 ssh -i $sshKey.FullName "ubuntu@$serverIp"
 ```
 
-`Get-Item` kiểm tra key file tồn tại. `$serverIp` giữ địa chỉ trong cửa sổ PowerShell
-hiện tại, còn format check đơn giản bắt hostname, URL hoặc input rỗng trước khi chạy
-SSH. `-i` cho SSH biết private key nào chứng minh bạn được phép quản trị instance.
-
-Kết nối đầu tiên hỏi bạn có tin cậy dấu vân tay của server hay không. Chỉ xác nhận nếu
-IP là IP tĩnh bạn vừa tạo. Kết nối thành công kết thúc tại dấu nhắc tương tự như:
+Chỉ xác nhận host fingerprint ở lần kết nối đầu khi đúng là static IP bạn vừa tạo. Nếu vào được dấu nhắc kiểu:
 
 ```text
 ubuntu@ip-172-xx-xx-xx:~$
 ```
 
-Gõ `exit` để quay lại Windows.
+thì gõ `exit` để thoát về Windows. Nếu SSH bị timeout, kiểm tra lại rule `/32` của port 22 trong Lightsail Firewall.
 
-Nếu kết nối hết thời gian, hãy kiểm tra xem quy tắc tường lửa SSH có chứa IP công cộng
-hiện tại của bạn không. Đừng giải quyết vấn đề bằng cách mở cổng 22 cho toàn bộ
-Internet.
+## Bước 10: tạo các bản ghi DNS đầu tiên
 
-## Bước 10: tạo bản ghi DNS đầu tiên
+Vào Cloudflare → chọn domain của bạn → **DNS** → **Records** và thêm:
 
-Quay lại Cloudflare và mở miền của bạn → **DNS** → **Bản ghi**. Tạo nên:
-
-| Kiểu | Tên | Nội dung | Trạng thái ủy quyền | TTL |
+| Type | Name | Content | Proxy status | TTL |
 | --- | --- | --- | --- | --- |
-| MỘT | `api` | IP tĩnh Lightsail của bạn | Chỉ DNS | Tự động |
-| MỘT | `link` | IP tĩnh Lightsail của bạn | Chỉ DNS | Tự động |
+| A | `api` | static IP Lightsail của bạn | DNS only | Auto |
+| A | `link` | static IP Lightsail của bạn | DNS only (tùy chọn; chỉ cần khi chạy Link Play) | Auto |
 
-Hiện tại, cả hai bản ghi chỉ có DNS. Đám mây màu xám có nghĩa là Cloudflare xuất bản câu
-trả lời DNS nhưng không có lưu lượng proxy. `link` sẽ vẫn chỉ ở dạng DNS vì Link Play sử
-dụng các cổng TCP/UDP mà proxy HTTPS thông thường không mang theo. Chương cài đặt server
-sẽ chuyển sang màu cam `api` sau khi HTTPS được định cấu hình.
+Tạm để `api` ở **DNS only** (đám mây xám) để Certbot/nginx cấp chứng chỉ HTTPS suôn sẻ ở Chương 5a; xong TLS ta mới bật **Proxied** (đám mây cam) cho `api`. Nếu bạn giữ `link`, luôn để nó ở **DNS only** vì HTTP proxy của Cloudflare không chuyển tiếp được port TCP/UDP của Link Play. Chưa tạo `assets` vội—Chương 5 sẽ gắn trực tiếp vào R2 Custom Domain.
 
-Chưa tạo `assets`. Nó sẽ được gắn trực tiếp vào thùng R2 sau khi bộ tài nguyên được
-chuẩn bị.
+## Bước 11: kiểm tra DNS từ Windows
 
-## Bước 11: xác minh DNS từ Windows
-
-Đóng và mở lại PowerShell. Nhập domain thật và static IP khi được hỏi:
+Mở cửa sổ PowerShell mới và hỏi thẳng resolver `1.1.1.1` để tránh dính cache DNS cũ của Windows hay router (nếu bạn bỏ qua bản ghi `link`, chỉ cần kiểm `api`):
 
 ```powershell
 $domain = Read-Host "Your registered domain without https://"
@@ -282,34 +197,24 @@ $apiAnswer
 $linkAnswer
 ```
 
-Cả hai lệnh sẽ hiển thị IP tĩnh Lightsail. Các thay đổi DNS thường xuất hiện sau vài
-phút nhưng các bản ghi được lưu vào cache có thể mất nhiều thời gian hơn.
+Cả hai truy vấn phải trả về đúng static IP Lightsail. Nếu bản ghi chưa lên, chờ vài phút rồi thử lại—đừng tạo thêm bản ghi `A` trùng lặp.
 
-Command query resolver `1.1.1.1` của Cloudflare thay vì tin câu trả lời cũ trong cache
-Windows hoặc router. Hai block `if` là stop gate. Nếu một block lỗi, hãy kiểm tra đúng
-DNS record đó và chờ propagation; không tạo record trùng như một cách retry.
+## Checklist trước khi qua chương sau
 
-## Kiểm tra công việc của bạn
+- Domain trên Cloudflare đã ở trạng thái **Active**.
+- Đã bật AWS root MFA và Cloudflare 2FA.
+- Đã ghi lại hạn/số dư credit AWS (hoặc bật budget alert 20 USD nếu dùng gói trả phí).
+- `akaine-server` đang **Running** trên Ubuntu 24.04 LTS (2 GB) và có static IPv4 gắn kèm.
+- SSH chỉ vào được từ IP `/32` của bạn.
+- `api.your-domain` phân giải đúng về static IP.
 
-- Cloudflare hiển thị tên miền là Đang hoạt động.
-- Xác thực hai yếu tố AWS MFA và Cloudflare được bật.
-- Số dư tín dụng AWS/ngày hết hạn được ghi lại hoặc tồn tại cảnh báo ngân sách gói trả
-  phí 20 USD.
-- `akaine-server` đang chạy ở Singapore với gói 2 GB.
-- Một IPv4 tĩnh được đính kèm.
-- SSH chỉ thành công từ IP được phép của bạn.
-- `api.your-domain` và `link.your-domain` phân giải thành IP tĩnh.
+## Dọn dẹp nếu muốn dừng tại đây
 
-## Xóa thiết lập đám mây
+Để tránh phát sinh phí:
 
-Nếu bạn dừng ở đây và không muốn tiếp tục tính phí server:
+1. Xóa instance Lightsail.
+2. Vào **Networking** xóa luôn static IP (xóa instance không tự giải phóng static IP hay snapshot).
+3. Xóa các bản ghi DNS trên Cloudflare.
+4. Tắt tự động gia hạn tên miền nếu không có nhu cầu giữ lại.
 
-1. Xóa Lightsail instance.
-2. Xóa static IP sau khi instance không còn.
-3. Xóa bản ghi DNS `api` và `link`.
-4. Hủy hoặc tắt tự động gia hạn nếu không muốn giữ tên miền.
-
-Xóa instance không tự xóa mọi tài nguyên đã gắn hoặc đặt trước. Kiểm tra trang
-**Networking** và **Snapshots** của Lightsail trước khi coi việc dọn dẹp là hoàn tất.
-
-Tiếp theo: [Chuẩn bị máy tính Windows](03-workstation.md).
+Tiếp theo: [Chuẩn bị máy Windows](03-workstation.md).

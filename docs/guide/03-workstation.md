@@ -1,31 +1,22 @@
-# Prepare your Windows computer
+# Prepare your Windows workstation
 
-Install the tools below on Windows 10 or Windows 11. The final commands check
-the installation before you continue.
+English | [Tiếng Việt](vi/03-workstation.md)
+
+This chapter sets up your Windows 10/11 PC with Git, Python 3.12, Java 17, Android SDK tools, and a clean local checkout of Akaine.
 
 ![Chapter 03 Windows workstation blueprint](../images/guides/03-workstation-blueprint.svg)
 
-## Time, storage and permissions
+## Time, disk space, and permissions
 
-- Time: 30 to 60 minutes, mostly downloads.
-- Free disk space: at least 30 GB; 60 GB is more comfortable when rebuilding
-  APKs and keeping an emulator.
-- Permissions: a Windows administrator account is needed for installers.
+- Time: 30–60 minutes (mostly downloads).
+- Free disk space: 30 GB minimum; 60 GB feels much better once you unpack APKs and keep an emulator image.
+- Permissions: administrator account for installers.
 
-## How to use the Windows commands
+Run every code block here in **Windows PowerShell**, not `cmd.exe` and not the Linux SSH shell. Whenever a step updates user environment variables, close and reopen PowerShell before running the next check.
 
-Run every code block in Windows PowerShell, not Command Prompt and not the
-Linux server shell. A command that changes a user environment variable affects
-new programs; close and reopen PowerShell when the chapter says so. Paste one
-block at a time and stop on the first red error.
+## Step 1: pick separate public and private folders
 
-## Step 1: choose where to keep the files
-
-Choose two folders on any drive with enough free space: one for the public Git
-repository and one different folder for private resources. They must not be
-nested inside each other.
-
-Open PowerShell and paste the full paths when prompted:
+Choose two separate folders on any drive with plenty of space: one for this public Git repo, and one completely outside it for private resources (keys, stock XAPK, content baseline). Keeping them strictly separate stops an accidental `git add .` from leaking private files.
 
 ```powershell
 $repoRoot = Read-Host "Full path for the Akaine source folder"
@@ -55,20 +46,9 @@ New-Item -ItemType Directory -Force $privateRoot | Out-Null
 }
 ```
 
-These variables let later chapters use your chosen locations without assuming
-a drive letter or folder name. Keeping the folders separate prevents an
-accidental Git commit from including private files.
+Later chapters read `AKAINE_REPO_ROOT` and `AKAINE_PRIVATE_ROOT` so you do not have to hardcode drive letters. Note that the script creates the parent directory of `$repoRoot` so `git clone` can create the repo folder itself in Step 4.
 
-`GetFullPath` turns each answer into an absolute path. The two checks reject
-the same folder and nested folders. `Split-Path -Parent` creates only the
-parent of the future clone location; `git clone` will create the repository
-folder itself in step 4. The final table is the checkpoint to copy into your
-private setup notes.
-
-## Step 2: install Git, Python and Java
-
-Windows includes `winget` on current Windows 10/11 installations. Run these
-commands in PowerShell:
+## Step 2: install Git, Python 3.12, and Java 17
 
 ```powershell
 winget install --exact --id Git.Git
@@ -79,9 +59,7 @@ winget install --exact --id EclipseAdoptium.Temurin.17.JDK
 if ($LASTEXITCODE -ne 0) { throw "Java installation failed." }
 ```
 
-Close PowerShell completely and open it again so the new PATH entries load.
-
-Check the installations:
+Close and reopen PowerShell so the updated `PATH` loads, then verify:
 
 ```powershell
 git --version
@@ -92,31 +70,24 @@ java -version
 if ($LASTEXITCODE -ne 0) { throw "Java is not available in PATH." }
 ```
 
-Each command must print a version instead of “not recognized”. Python should
-start with `3.12`, and Java should report version `17`.
+Python should print `3.12.x` and Java should report `17`.
 
-If `python` opens the Microsoft Store, open **Settings** → **Apps** →
-**Advanced app settings** → **App execution aliases**, then disable the Store
-aliases for `python.exe` and `python3.exe`. Reopen PowerShell and try again.
+If typing `python` launches the Microsoft Store instead, open Windows **Settings** → **Apps** → **Advanced app settings** → **App execution aliases**, switch off the Store aliases for `python.exe` and `python3.exe`, and reopen PowerShell.
 
 ## Step 3: install Android Studio and SDK tools
 
-1. Download and install Android Studio from the official Android developer
-   website. Keep the standard installation options.
-2. Start Android Studio.
-3. On the welcome screen select **More Actions** → **SDK Manager**. If a project
-   is open, use **Tools** → **SDK Manager**.
-4. On **SDK Platforms**, install at least one stable Android platform.
-5. On **SDK Tools**, enable:
-   - Android SDK Build-Tools;
-   - Android SDK Platform-Tools;
-   - Android SDK Command-line Tools (latest);
-   - Android Emulator, if you will not use a physical phone.
-6. Select **Apply**, accept the licenses, and wait for installation.
-7. Copy the **Android SDK Location** shown at the top.
+1. Download and install Android Studio with the standard options.
+2. Open Android Studio. From the welcome screen pick **More Actions** → **SDK Manager** (or **Tools** → **SDK Manager** if a project is open).
+3. On **SDK Platforms**, install at least one stable Android API level.
+4. On **SDK Tools**, check:
+   - **Android SDK Build-Tools** (34+ or 35.0.0)
+   - **Android SDK Platform-Tools**
+   - **Android SDK Command-line Tools (latest)**
+   - **Android Emulator** (if you are testing on an emulator instead of a physical phone)
+5. Click **Apply**, accept the licenses, and wait for the download to finish.
+6. Copy the **Android SDK Location** path shown at the top of SDK Manager.
 
-Set the environment variables using that path. The following command asks for
-it instead of assuming where Android Studio installed the SDK:
+Save `ANDROID_HOME` / `ANDROID_SDK_ROOT` and add `platform-tools` + `emulator` to your user `PATH`:
 
 ```powershell
 $sdk = Read-Host "Android SDK Location shown by Android Studio"
@@ -134,18 +105,14 @@ foreach ($path in $wanted) {
 Get-Item (Join-Path $sdk "platform-tools\adb.exe")
 ```
 
-Close and reopen PowerShell, then run:
+Make sure `Get-Item` finds `adb.exe`, then close and reopen PowerShell and run:
 
 ```powershell
 adb version
 if ($LASTEXITCODE -ne 0) { throw "adb is not available after reopening PowerShell." }
 ```
 
-The script saves the SDK location and adds Platform-Tools and Emulator to the
-user PATH only when absent, so rerunning it does not append duplicate entries.
-`Get-Item` must find `adb.exe` before you close the original window.
-
-## Step 4: clone the Akaine source
+## Step 4: clone the Akaine repo
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -155,18 +122,15 @@ Set-Location $repoRoot
 git remote get-url origin
 ```
 
-You should now see `README.md`, `server`, `scripts` and `docs`:
+Confirm the top-level layout (`README.md`, `server`, `scripts`, `akaine_build`, `akaine_cli`, `docs`):
 
 ```powershell
 Get-ChildItem
 ```
 
-The remote URL must be `https://github.com/quanq026/akaine.git`. The directory
-listing must include `README.md`, `server`, `scripts` and `docs`. If the target
-folder was already non-empty, do not delete it blindly; choose a new empty
-repository path or inspect what is already there.
+If `$repoRoot` already had unrelated files in it, pick a clean empty folder rather than wiping something by mistake.
 
-## Step 5: confirm the folders are separate
+## Step 5: double-check folder isolation
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -181,12 +145,11 @@ if ($repoPrefix.StartsWith($privatePrefix, [StringComparison]::OrdinalIgnoreCase
 }
 ```
 
-Both paths must exist and must be different. The private folder must not be
-inside the repository.
+Both directories must exist and must not nest inside each other.
 
-## Step 6: run the core readiness check
+## Step 6: run the workstation doctor
 
-Close and reopen PowerShell, then run:
+Reopen PowerShell and check what tools are detected:
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -195,11 +158,7 @@ python scripts\doctor.py
 if ($LASTEXITCODE -ne 0) { throw "Core workstation check failed." }
 ```
 
-A prepared core workstation prints `OK` for `git` and `python`. The command
-also reports the optional Android tools it can find. Chapter 6 selects the
-7.3.1 compiler and DEX tool inputs explicitly.
-
-The complete Android tool list is:
+A clean baseline prints `OK` for `git` and `python`, plus status lines for optional Android and Node tools:
 
 ```text
 git
@@ -211,13 +170,9 @@ zipalign
 apksigner
 ```
 
-If `zipalign` or `apksigner` is missing, return to Android Studio's SDK Manager
-and install Android SDK Build-Tools. Chapter 4 verifies the private resources;
-chapter 6 checks the explicit NDK, Java and DEX build-tool paths.
+If `zipalign` or `apksigner` shows missing, check **Android SDK Build-Tools** in Android Studio's SDK Manager. Chapter 6 passes the NDK, Build-Tools, Java, and JADX paths explicitly when compiling the 7.3.1 APK.
 
-## Step 7: prepare the Python environment
-
-From the repository folder:
+## Step 7: set up the local Python venv and run baseline checks
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -230,34 +185,29 @@ if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
 if ($LASTEXITCODE -ne 0) { throw "Python dependency installation failed." }
 ```
 
-Verify the public source checks:
+Run the public repo guard and syntax check across all four Python packages:
 
 ```powershell
 .\.venv\Scripts\python scripts\ci_public_repo_check.py
 if ($LASTEXITCODE -ne 0) { throw "Public repository check failed." }
-.\.venv\Scripts\python -m compileall -q server scripts
+.\.venv\Scripts\python -m compileall -q server scripts akaine_build akaine_cli
 if ($LASTEXITCODE -ne 0) { throw "Python source compilation check failed." }
 ```
 
-The first command should end with `Public repository check passed`. The second
-command normally prints nothing when compilation succeeds.
+The first command should finish with `Public repository check passed`; `compileall -q` stays silent on success.
 
 ## Check your work
 
-- The source and private-resource folders exist at the locations you chose.
-- The private-resource folder is outside the Git repository.
-- `doctor.py` reports all available tools accurately.
-- Git, Python 3.12, Java 17 and adb print versions.
-- The Python environment installs successfully.
-- Public source check and Python compilation pass.
+- Public repo and private resource folders exist and do not overlap.
+- `git`, `python` (3.12), `java` (17), and `adb` all respond in PowerShell.
+- `scripts\doctor.py` passes cleanly.
+- `.venv` installs `server\requirements.txt`, `ci_public_repo_check.py` passes, and `compileall` exits `0`.
 
-## Remove the local setup
+## Removing the local setup
 
-1. Delete the `.venv` folder inside your repository to remove Python packages.
-2. Delete the repository folder if you no longer want the source checkout.
-3. Keep or securely delete your private-resource folder depending on your
-   permission to retain the kit.
-4. Uninstall Android Studio, Git, Python or Java from Windows Settings if
-   you no longer need them.
+1. Delete `.venv` inside the repo to drop local Python packages.
+2. Delete the repo checkout if you no longer need it.
+3. Keep or securely wipe your private resource folder according to your own rules.
+4. Uninstall Android Studio, Git, Python, or Java from Windows Settings if you do not need them elsewhere.
 
 Next: [Get and verify the private resource kit](04-private-resources.md).

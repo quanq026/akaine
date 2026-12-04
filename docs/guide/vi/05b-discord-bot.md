@@ -2,39 +2,26 @@
 
 [English](../05b-discord-bot.md) | Tiếng Việt
 
-Bot là thành phần tùy chọn. Nó tạo và liên kết game account, hiển thị recent score,
-render B30 và liệt kê toàn bộ player theo bảng xếp hạng phân trang. Hãy hoàn thành cài
-game server ở chương 5a trước; bot đọc cùng SQLite database.
+Lygus Bot là thành phần tùy chọn, chạy song song cùng game server trên cùng database SQLite. Bot hỗ trợ tạo/liên kết tài khoản, xem lượt chơi gần nhất, tính lộ trình 7.3.1 Best 50 với `/whatif`, vẽ ảnh B30/B39 và xem bảng xếp hạng server. Hoàn thành [Chương 5a](05a-install-game-server.md) trước để có sẵn `arcaea_database.db`.
 
 ## Tạo Discord application
 
-1. Mở [Discord Developer Portal](https://discord.com/developers/applications) và tạo
-   application cho server của bạn.
-2. Mở phần **Bot** rồi tạo hoặc reset bot token. Lưu token trong password manager;
-   Discord có thể chỉ hiển thị nó một lần.
-3. Trong phần cài đặt installation của application, cho phép cài vào server của bạn với
-   scope `bot` và `applications.commands`. Chỉ cấp quyền xem channel, gửi message và
-   embed link mà bot cần.
-4. Dùng installation link để thêm bot vào Discord server test.
+1. Vào [Discord Developer Portal](https://discord.com/developers/applications) và tạo một application mới.
+2. Ở mục **Bot**, tạo/reset bot token và cất vào password manager (Discord chỉ hiện một lần).
+3. Ở mục **Installation** / OAuth2, mời bot vào server Discord với scope `bot` và `applications.commands`, chỉ cấp quyền tối thiểu (xem kênh, gửi tin nhắn, nhúng embed, gửi file ảnh).
 
-[Tài liệu application command của Discord](https://docs.discord.com/developers/docs/interactions/slash-commands)
-giải thích lý do cần scope `applications.commands`. Token là password của bot, không
-phải application ID công khai.
+Xem thêm [tài liệu slash command của Discord](https://docs.discord.com/developers/docs/interactions/slash-commands) nếu chưa thấy lệnh hiện ra. Token là mật khẩu của bot, không phải Application ID công khai.
 
-## Cấu hình bot trên Lightsail
-
-Trong Linux SSH terminal, copy environment example:
+## Cấu hình `.lygus.env` trên Lightsail
 
 ```bash
 sudo install -o akaine -g akaine -m 0600 /srv/akaine/repo/server/.env.example /srv/akaine/repo/server/.lygus.env
 sudo -u akaine nano /srv/akaine/repo/server/.lygus.env
 ```
 
-Đặt bot token sau `LYGUS_BOT_TOKEN=`. Kiểm tra mọi path bắt đầu bằng
-`/srv/akaine/repo/server`; example đã dùng layout này. Thay `api.example.com` bằng API
-hostname của bạn. Lưu và đóng editor.
+Dán bot token sau `LYGUS_BOT_TOKEN=`, kiểm tra mọi đường dẫn đều bắt đầu bằng `/srv/akaine/repo/server`, rồi thay `api.example.com` bằng API hostname thật của bạn.
 
-Kiểm tra token field có giá trị mà không hiển thị nó:
+Kiểm tra nhanh token và đường dẫn DB mà không in secret ra màn hình:
 
 ```bash
 sudo -u akaine /srv/akaine/repo/.venv/bin/python - <<'PY'
@@ -48,15 +35,9 @@ print('Discord bot environment ready')
 PY
 ```
 
-Game server phải khởi động ít nhất một lần để database tồn tại.
+Các biến đường dẫn hỗ trợ: `LYGUS_SERVER_ROOT`, `LYGUS_GAME_DB`, `LYGUS_MAPPING_DB`, `LYGUS_LOG_PATH` và tùy chọn `LYGUS_B30_GENERATOR` (mặc định `tools/b30_generator.py`). Nếu bạn nâng cấp từ file env cũ, xóa bỏ `LYGUS_CREATE_CLI` vì bot giờ tạo tài khoản trực tiếp bằng giao dịch Python nguyên tử, không gọi subprocess truyền mật khẩu qua argv.
 
-Các path setting được hỗ trợ là `LYGUS_SERVER_ROOT`, `LYGUS_GAME_DB`,
-`LYGUS_MAPPING_DB` và `LYGUS_LOG_PATH`. `LYGUS_B30_GENERATOR` là tùy chọn, mặc
-định trỏ tới `tools/b30_generator.py` dưới server root. Bot hiện không dùng
-`LYGUS_CREATE_CLI`; hãy bỏ setting cũ đó khỏi private environment file nếu còn.
-Không cần subprocess tạo account hay truyền password qua tham số dòng lệnh.
-
-Nếu đang chuyển một DB cũ dùng WAL, bot sẽ từ chối tạo tài khoản qua Discord. Dùng lệnh tạo acc ở chương 5a hoặc liên hệ quản trị viên để kiểm DB trước khi đổi chế độ ghi. Một lần cài mới theo chương 5a không cần bước đổi này.
+**Chế độ journal của SQLite:** `BotRepository.create_account` dùng `ATTACH DATABASE` nối `arcaea_database.db` và `discord_bot.db` trong một giao dịch nguyên tử và sẽ từ chối chạy nếu một trong hai file bật `WAL`. Bản cài mới ở Chương 5a đã ở rollback-journal mặc định—đừng bật `WAL` cho cả hai file DB.
 
 ## Khởi động và kiểm tra
 
@@ -68,23 +49,26 @@ sudo systemctl enable --now lygus-bot.service
 sudo systemctl is-active lygus-bot.service
 ```
 
-Service phải báo `active`. Mở Discord và xác nhận bot online. Nếu chưa thấy lệnh, đợi bot đồng bộ rồi thử `/help`.
+Thấy `active` thì mở Discord kiểm tra bot online và gõ thử `/help`.
 
-### Tạo tài khoản đầu tiên
+## Tạo tài khoản đầu tiên và các nhóm lệnh chính
 
-1. Hoàn thành [bước nạp nội dung ở chương 5a](05a-install-game-server.md#3-cung-cấp-content-file-đã-xác-minh). Bot cấp quyền dựa trên danh mục đã nạp vào server của bạn. Với hướng dẫn hiện tại, chọn bộ nội dung 7.3.1.
-2. Trong Discord, gõ `/create` và nhập tên, mật khẩu trong hộp thoại riêng. Lưu thông tin bot trả về và thử `/profile` để xem acc vừa tạo.
-3. Đăng nhập trong game, chọn **Cloud Sync → Download**, rồi kiểm một pack và một nhân vật có trong bộ nội dung của bạn. Nếu thiếu nội dung, quay lại bước nạp dữ liệu ở chương 5a. Phần [kiểm quyền của tài khoản](05a-install-game-server.md#tạo-tài-khoản-và-kiểm-quyền) có lệnh xem thử cho admin.
+1. Đảm bảo đã xong [bước nạp nội dung ở Chương 5a](05a-install-game-server.md#3-cung-cấp-content-file-đã-xác-minh)—`/create` cấp quyền sở hữu dựa trên catalogue đang cài trên server.
+2. Gõ `/create` trong Discord rồi nhập username và password trong hộp thoại riêng, sau đó thử `/profile`.
+3. Đăng nhập trên client 7.3.1, bấm **Cloud Sync → Download** để kiểm tra pack và partner. Khi thêm bài mới về sau, xem mục [tạo tài khoản và kiểm quyền](05a-install-game-server.md#tạo-tài-khoản-và-kiểm-quyền) để bù quyền cho acc cũ.
 
-Dùng `/link` nếu đã có tài khoản, `/account` để quản lý các tài khoản Discord đã liên kết và chọn acc mặc định (`⭐ Set Default`), `/default` để xem/đổi nhanh acc mặc định cho các lệnh tra cứu, `/memories` để chủ tài khoản chính tự chỉnh Memories (`0–9999`, 30 phút/lần, hoặc bấm nút `💎 Memories` trong `/account`), hoặc `/dev_key` để tự tạo API key Bearer read-only cá nhân (`60 req / 60s`, chỉ dữ liệu profile công khai; không mở assets hay tài khoản) (tối đa 3 liên kết mỗi acc Akaine với quyền tài khoản chính, khóa tạm sau 5 lần `/link` sai và cảnh báo DM khi có liên kết mới). `/profile`, `/recent` (bí danh `/rs`), `/score`, `/compare`, `/top`, `/whatif`, `/progress`, `/b30`, `/b30n` (thẻ dọc Chieri) và `/b30n2` (khổ ngang 16:10) nhận tên Akaine hoặc mục `discord_profile`; `/song`, `/random`, `/lb` và `/ranking` tra cứu chart và bảng xếp hạng server (năm người mỗi trang). Thẻ điểm và ảnh `/b30n` render bằng Pillow từ thư mục cục bộ `assets/jackets/`, `assets/char/` và theme tùy chọn theo giấy phép Apache-2.0 (`assets/card_theme/` từ `SkyDynamic/nonebot-plugin-arcaeabot`).
+Các nhóm lệnh chính của bot:
 
-Nếu service không active, chỉ kiểm tra status và log gần đây:
+- **Tài khoản & API key:** `/link` (tối đa 3 Discord liên kết 1 acc Akaine có phân quyền chủ chính, khóa sau 5 lần nhập sai và báo DM khi có liên kết mới), `/account` (quản lý liên kết, `⭐ Set Default`, `💎 Memories`), `/default` (đổi nhanh acc mặc định), `/memories` (chủ chính chỉnh `0–9999`, 30 phút/lần) và `/dev_key` (cấp Bearer key cá nhân read-only cho [External API v1](../../EXTERNAL_API.md), giới hạn `60 req / 60s`, chỉ đọc profile công khai).
+- **Profile, điểm số & thẻ B30/B39:** `/profile`, `/recent` (`/rs`), `/score`, `/compare`, `/top`, `/progress`, `/b30`, `/b30n` (thẻ dọc Chieri tính `MAX` theo chuẩn 7.3.1 B50) và `/b30n2` (khổ ngang 16:10) nhận `username` Akaine hoặc `discord_profile`, đồng thời chặn người ngoài xem profile đang để riêng tư. Ảnh vẽ bằng Pillow từ thư mục cục bộ `assets/jackets/`, `assets/char/` và theme Apache-2.0 tùy chọn (`assets/card_theme/` từ `SkyDynamic/nonebot-plugin-arcaeabot`).
+- **Bộ tính lộ trình 7.3.1 Best 50 `/whatif`:** chạy trực tiếp trên tài khoản đang liên kết của bạn (`target_ptt`, `chart_query`, `target_score`, `max_cc`, `include_custom`). Bot tự ước lượng trần độ khó hợp tay từ B50 hiện tại để mốc tăng PTT nhỏ không bị gợi ý map quá sức, hỗ trợ lên lộ trình 1 bài hoặc nhiều bài, có nút bật/tắt fan chart `xd_fan_album` và nút chuyển thẳng từ `/rs`.
+- **Catalogue & bảng xếp hạng:** `/song`, `/random` (tự lọc theo dải độ khó vừa tay cho người đã liên kết trừ khi bạn chỉ định rõ mức level), `/lb` và `/ranking` (5 người mỗi trang).
+
+Nếu service không lên, xem log gần nhất (nhớ không dán token hay log nhạy cảm ra ngoài):
 
 ```bash
 sudo systemctl status lygus-bot.service --no-pager
 sudo journalctl -u lygus-bot.service -n 60 --no-pager
 ```
-
-Không paste token hoặc account log chưa che thông tin lên public issue.
 
 Tiếp theo: [Sao lưu và khôi phục server](05c-backup-recovery.md).

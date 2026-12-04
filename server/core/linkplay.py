@@ -10,8 +10,6 @@ from .constant import Constant
 from .user import UserInfo
 from .util import aes_gcm_128_decrypt, aes_gcm_128_encrypt
 
-socket.setdefaulttimeout(Constant.LINKPLAY_TIMEOUT)
-
 
 def get_song_unlock(client_song_map: 'dict[str, list]') -> bytes:
     '''处理可用歌曲bit，返回bytes'''
@@ -108,6 +106,7 @@ class RemoteMultiPlayer:
     @staticmethod
     def tcp(data: bytes) -> bytes:
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.settimeout(Constant.LINKPLAY_TIMEOUT)
             sock.connect((Constant.LINKPLAY_HOST,
                           Constant.LINKPLAY_TCP_PORT))
 
@@ -295,12 +294,13 @@ class MatchStore:
 
     def memory_clean(self):
         now = time()
-        if now - self.last_memory_clean_timestamp < Constant.LINKPLAY_MEMORY_CLEAN_INTERVAL:
+        if now - self.last_memory_clean_timestamp < Constant.LINKPLAY_MATCH_MEMORY_CLEAN_INTERVAL:
             return
         with self.lock:
-            for i in MatchStore.player_queue:
-                if now - i.last_match_timestamp > Constant.LINKPLAY_MATCH_TIMEOUT:
-                    self.clear_player(i)
+            MatchStore.last_memory_clean_timestamp = now
+            for user_id, player in list(MatchStore.player_queue.items()):
+                if now - player.last_match_timestamp > Constant.LINKPLAY_MATCH_TIMEOUT:
+                    self.clear_player(user_id)
 
     def match(self, user_id: int):
         user = MatchStore.player_queue.get(user_id)

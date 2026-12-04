@@ -268,7 +268,7 @@ def _query_b30n_data(game_db_path: Path, user_id: int) -> dict:
             {chart_join}
             WHERE b.user_id = ? AND b.rating > 0
             ORDER BY b.rating DESC, b.score DESC
-            LIMIT 39
+            LIMIT 50
             """,
             (int(user_id),),
         ).fetchall()
@@ -314,7 +314,8 @@ def _query_b30n_data(game_db_path: Path, user_id: int) -> dict:
 
     top30 = entries[:30]
     b30_avg = sum(e["rating"] for e in top30) / 30.0
-    theory_max = (sum(e["rating"] for e in top30) + sum(e["rating"] for e in top30[:10])) / 40.0
+    b50_ratings = [e["rating"] for e in entries[:50]]
+    theory_max = (2.0 * sum(b50_ratings[:10]) + sum(b50_ratings[10:50])) / 60.0
     return {
         "username": str(row["name"]),
         "user_code": str(row["user_code"]),
@@ -325,7 +326,7 @@ def _query_b30n_data(game_db_path: Path, user_id: int) -> dict:
         "b30_avg": b30_avg,
         "r10_avg": r10_avg,
         "theory_max": theory_max,
-        "entries": entries,
+        "entries": entries[:39],
     }
 
 

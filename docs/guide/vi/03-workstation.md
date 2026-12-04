@@ -1,33 +1,22 @@
-# Chuẩn bị máy tính Windows của bạn
+# Chuẩn bị máy Windows
 
 [English](../03-workstation.md) | Tiếng Việt
 
-Cài đặt các công cụ bên dưới trên Windows 10 hoặc Windows 11. Các lệnh cuối cùng sẽ kiểm
-tra quá trình cài đặt trước khi bạn tiếp tục.
+Chương này cài Git, Python 3.12, Java 17, bộ công cụ Android SDK trên máy Windows 10/11 và clone sẵn repo Akaine sạch về máy.
 
 ![Sơ đồ workstation Windows của chương 03](../../images/guides/03-workstation-blueprint.svg)
 
-## Thời gian, lưu trữ và quyền
+## Thời gian, ổ đĩa và quyền
 
-- Thời gian: 30 đến 60 phút, chủ yếu là tải xuống.
-- Dung lượng đĩa trống: ít nhất 30 GB; 60 GB thoải mái hơn khi rebuild APK và giữ
-  Android Emulator.
-- Quyền: cần tài khoản Windows có quyền administrator để chạy installer.
+- Thời gian: 30–60 phút (chủ yếu chờ tải installer).
+- Ổ đĩa trống: tối thiểu 30 GB; trống tầm 60 GB sẽ thoải mái hơn khi giải nén APK và giữ thêm ảnh emulator.
+- Quyền: tài khoản Windows có quyền administrator để chạy bộ cài.
 
-## Cách dùng các command Windows
+Chạy toàn bộ các block lệnh trong chương này bằng **Windows PowerShell**, không dùng `cmd.exe` và không chạy trên SSH Linux. Mỗi khi có bước cập nhật biến môi trường người dùng, nhớ đóng rồi mở lại PowerShell trước khi chạy lệnh kiểm tra tiếp theo.
 
-Chạy mọi code block trong Windows PowerShell, không dùng Command Prompt và không dùng
-Linux server shell. Command thay user environment variable chỉ ảnh hưởng chương trình
-mở sau đó; hãy đóng và mở lại PowerShell khi chương yêu cầu. Mỗi lần paste một block và
-dừng ở lỗi màu đỏ đầu tiên.
+## Bước 1: chọn hai thư mục public và private tách biệt
 
-## Bước 1: chọn nơi lưu file
-
-Chọn hai thư mục trên bất kỳ ổ đĩa nào có đủ dung lượng trống: một cho Git repository
-công khai và một thư mục khác cho các tài nguyên riêng tư. Chúng không được lồng vào
-nhau.
-
-Mở PowerShell và dán đường dẫn đầy đủ khi được nhắc:
+Chọn hai thư mục riêng trên ổ đĩa còn nhiều chỗ trống: một cho Git repo công khai, một nằm hẳn bên ngoài cho tài nguyên riêng (key, XAPK gốc, bộ content nền). Tách cứng ngay từ đầu để không bao giờ bị tai nạn `git add .` đẩy nhầm file nhạy cảm.
 
 ```powershell
 $repoRoot = Read-Host "Full path for the Akaine source folder"
@@ -57,19 +46,9 @@ New-Item -ItemType Directory -Force $privateRoot | Out-Null
 }
 ```
 
-Các biến này cho phép các chương sau sử dụng vị trí bạn đã chọn mà không cần nhập ký tự
-ổ đĩa hoặc tên thư mục. Việc tách biệt các thư mục sẽ ngăn chặn một commit Git vô tình
-bao gồm các file riêng tư.
+Các chương sau sẽ đọc `AKAINE_REPO_ROOT` và `AKAINE_PRIVATE_ROOT` thay vì hardcode ổ đĩa. Script chỉ tạo thư mục cha của `$repoRoot` để Bước 4 chạy `git clone` tạo thẳng thư mục repo.
 
-`GetFullPath` chuyển mỗi câu trả lời thành absolute path. Hai check từ chối cùng một
-folder và folder lồng nhau. `Split-Path -Parent` chỉ tạo parent của vị trí clone sau
-này; `git clone` sẽ tạo repository folder ở bước 4. Bảng cuối là checkpoint để copy vào
-ghi chú setup riêng.
-
-## Bước 2: cài đặt Git, Python và Java
-
-Windows bao gồm `winget` trên các bản cài đặt Windows 10/11 hiện tại. Chạy các lệnh này
-trong PowerShell:
+## Bước 2: cài Git, Python 3.12 và Java 17
 
 ```powershell
 winget install --exact --id Git.Git
@@ -80,9 +59,7 @@ winget install --exact --id EclipseAdoptium.Temurin.17.JDK
 if ($LASTEXITCODE -ne 0) { throw "Java installation failed." }
 ```
 
-Đóng hoàn toàn PowerShell và mở lại để tải các mục PATH mới.
-
-Kiểm tra các cài đặt:
+Đóng hoàn toàn PowerShell rồi mở lại để nạp `PATH` mới, sau đó kiểm tra:
 
 ```powershell
 git --version
@@ -93,31 +70,24 @@ java -version
 if ($LASTEXITCODE -ne 0) { throw "Java is not available in PATH." }
 ```
 
-Mỗi lệnh phải in một phiên bản thay vì “không được nhận dạng”. Python phải bắt đầu bằng
-`3.12` và Java sẽ báo cáo phiên bản `17`.
+Python phải hiện `3.12.x`, còn Java báo bản `17`.
 
-Nếu `python` mở Microsoft Store, hãy mở **Cài đặt** → **Ứng dụng** → **Cài đặt ứng dụng
-nâng cao** → **Bí danh thực thi ứng dụng**, sau đó tắt bí danh Store cho `python.exe` và
-`python3.exe`. Mở lại PowerShell và thử lại.
+Nếu gõ `python` mà Windows bật Microsoft Store lên, vào **Settings** → **Apps** → **Advanced app settings** → **App execution aliases**, tắt hai nút alias của Store cho `python.exe` và `python3.exe`, rồi mở lại PowerShell.
 
-## Bước 3: cài đặt công cụ Android Studio và SDK
+## Bước 3: cài Android Studio và Android SDK
 
-1. Tải xuống và cài đặt Android Studio từ trang web chính thức của nhà phát triển
-   Android. Giữ các tùy chọn cài đặt tiêu chuẩn.
-2. Khởi động Android Studio.
-3. Trên màn hình chào mừng, chọn **Tác vụ khác** → **Trình quản lý SDK**. Nếu một dự án
-   đang mở, hãy sử dụng **Công cụ** → **Trình quản lý SDK**.
-4. Trên **Nền tảng SDK**, hãy cài đặt ít nhất một nền tảng Android ổn định.
-5. Trong **SDK Tools**, bật:
-   - Android SDK Build-Tools
-   - Android SDK Platform-Tools
-   - Android SDK Command-line Tools (latest)
-   - Android Emulator nếu không dùng điện thoại thật
-6. Chọn **Áp dụng**, chấp nhận giấy phép và chờ cài đặt.
-7. Sao chép **Vị trí SDK Android** hiển thị ở trên cùng.
+1. Tải và cài Android Studio với cấu hình chuẩn.
+2. Mở Android Studio. Từ màn hình chào chọn **More Actions** → **SDK Manager** (hoặc **Tools** → **SDK Manager** nếu đang mở project).
+3. Ở tab **SDK Platforms**, cài ít nhất một bản Android ổn định.
+4. Ở tab **SDK Tools**, tích chọn:
+   - **Android SDK Build-Tools** (bản 34+ hoặc 35.0.0)
+   - **Android SDK Platform-Tools**
+   - **Android SDK Command-line Tools (latest)**
+   - **Android Emulator** (nếu bạn test trên máy ảo thay vì điện thoại thật)
+5. Bấm **Apply**, chấp nhận license và đợi tải xong.
+6. Copy đường dẫn **Android SDK Location** ở góc trên SDK Manager.
 
-Đặt các biến môi trường bằng đường dẫn đó. Lệnh sau yêu cầu điều đó thay vì giả sử
-Android Studio đã cài đặt SDK ở đâu:
+Ghi `ANDROID_HOME` / `ANDROID_SDK_ROOT` và thêm `platform-tools` + `emulator` vào `PATH`:
 
 ```powershell
 $sdk = Read-Host "Android SDK Location shown by Android Studio"
@@ -135,18 +105,14 @@ foreach ($path in $wanted) {
 Get-Item (Join-Path $sdk "platform-tools\adb.exe")
 ```
 
-Đóng và mở lại PowerShell, sau đó chạy:
+Đảm bảo `Get-Item` tìm thấy `adb.exe`, sau đó đóng mở lại PowerShell rồi kiểm tra:
 
 ```powershell
 adb version
 if ($LASTEXITCODE -ne 0) { throw "adb is not available after reopening PowerShell." }
 ```
 
-Script lưu SDK location và chỉ thêm Platform-Tools cùng Emulator vào user PATH khi chưa
-có, nên chạy lại không tạo entry trùng. `Get-Item` phải tìm thấy `adb.exe` trước khi bạn
-đóng cửa sổ ban đầu.
-
-## Bước 4: clone source Akaine
+## Bước 4: clone repo Akaine
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -156,17 +122,15 @@ Set-Location $repoRoot
 git remote get-url origin
 ```
 
-Bây giờ bạn sẽ thấy `README.md`, `server`, `scripts` và `docs`:
+Kiểm tra cấu trúc thư mục gốc (`README.md`, `server`, `scripts`, `akaine_build`, `akaine_cli`, `docs`):
 
 ```powershell
 Get-ChildItem
 ```
 
-Remote URL phải là `https://github.com/quanq026/akaine.git`. Directory listing phải có
-`README.md`, `server`, `scripts` và `docs`. Nếu target folder đã có dữ liệu, không xóa
-mù; hãy chọn repository path mới và rỗng hoặc kiểm tra nội dung đang có.
+Nếu thư mục `$repoRoot` đã có dữ liệu khác từ trước, chọn một đường dẫn trống mới thay vì xóa bừa.
 
-## Bước 5: xác nhận các thư mục riêng biệt
+## Bước 5: xác nhận lại hai thư mục không lồng nhau
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -181,12 +145,11 @@ if ($repoPrefix.StartsWith($privatePrefix, [StringComparison]::OrdinalIgnoreCase
 }
 ```
 
-Cả hai con đường phải tồn tại và phải khác nhau. Thư mục riêng không được nằm trong kho
-lưu trữ.
+Cả hai đường dẫn phải tồn tại và hoàn toàn độc lập với nhau.
 
-## Bước 6: chạy kiểm tra môi trường cơ bản
+## Bước 6: chạy tool kiểm tra máy trạm
 
-Đóng và mở lại PowerShell, sau đó chạy:
+Mở lại PowerShell và chạy `doctor.py`:
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -195,11 +158,7 @@ python scripts\doctor.py
 if ($LASTEXITCODE -ne 0) { throw "Core workstation check failed." }
 ```
 
-Workstation cơ bản đã chuẩn bị sẽ in `OK` cho `git` và `python`. Lệnh cũng
-báo các công cụ Android tùy chọn tìm thấy trên máy. Chương 6 chọn tường minh
-compiler và đầu vào công cụ DEX của 7.3.1.
-
-Danh sách công cụ Android hoàn chỉnh là:
+Máy chuẩn sẽ báo `OK` cho `git` và `python`, kèm trạng thái các công cụ Android và Node tùy chọn:
 
 ```text
 git
@@ -211,13 +170,9 @@ zipalign
 apksigner
 ```
 
-Nếu thiếu `zipalign` hoặc `apksigner`, quay lại Android Studio SDK Manager
-và cài Android SDK Build-Tools. Chương 4 xác minh tài nguyên riêng;
-chương 6 kiểm đường dẫn NDK, Java và công cụ DEX tường minh.
+Nếu thiếu `zipalign` hoặc `apksigner`, mở lại **SDK Manager** trong Android Studio để cài **Android SDK Build-Tools**. Sang Chương 6 bạn sẽ truyền tường minh đường dẫn NDK, Build-Tools, Java và JADX khi build APK 7.3.1.
 
-## Bước 7: chuẩn bị môi trường Python
-
-Từ thư mục repository:
+## Bước 7: tạo môi trường Python `.venv` và chạy kiểm tra nền
 
 ```powershell
 $repoRoot = [Environment]::GetEnvironmentVariable("AKAINE_REPO_ROOT", "User")
@@ -230,32 +185,29 @@ if ($LASTEXITCODE -ne 0) { throw "pip upgrade failed." }
 if ($LASTEXITCODE -ne 0) { throw "Python dependency installation failed." }
 ```
 
-Xác minh việc kiểm tra nguồn công khai:
+Chạy kiểm tra an toàn public repo và compile toàn bộ 4 package Python:
 
 ```powershell
 .\.venv\Scripts\python scripts\ci_public_repo_check.py
 if ($LASTEXITCODE -ne 0) { throw "Public repository check failed." }
-.\.venv\Scripts\python -m compileall -q server scripts
+.\.venv\Scripts\python -m compileall -q server scripts akaine_build akaine_cli
 if ($LASTEXITCODE -ne 0) { throw "Python source compilation check failed." }
 ```
 
-Lệnh đầu tiên sẽ kết thúc bằng `Public repository check passed`. Lệnh thứ hai thường
-không in gì khi quá trình biên dịch thành công.
+Lệnh đầu phải kết thúc bằng `Public repository check passed`; `compileall -q` không in gì nghĩa là biên dịch sạch.
 
-## Kiểm tra công việc của bạn
+## Checklist trước khi qua chương sau
 
-- Các thư mục nguồn và tài nguyên riêng tồn tại ở vị trí bạn đã chọn.
-- Thư mục tài nguyên riêng nằm ngoài kho Git.
-- `doctor.py` báo cáo chính xác tất cả các công cụ có sẵn.
-- Phiên bản in Git, Python 3.12, Java 17 và adb.
-- Môi trường Python cài đặt thành công.
-- Kiểm tra nguồn công khai và biên dịch Python.
+- Thư mục repo public và thư mục private tồn tại, không lồng vào nhau.
+- `git`, `python` (3.12), `java` (17) và `adb` đều chạy bình thường trong PowerShell.
+- `scripts\doctor.py` báo đạt yêu cầu.
+- `.venv` cài xong `server\requirements.txt`, `ci_public_repo_check.py` và `compileall` đều qua.
 
-## Xóa thiết lập cục bộ
+## Gỡ thiết lập trên máy cục bộ
 
-1. Xóa `.venv` trong repository nếu muốn gỡ Python environment của dự án.
-2. Xóa repository nếu không muốn giữ source.
-3. Giữ hoặc xóa thư mục tài nguyên riêng theo quyền lưu trữ mà bạn được cấp.
-4. Nếu không còn cần, gỡ Android Studio, Git, Python hoặc Java trong Windows Settings.
+1. Xóa thư mục `.venv` trong repo để dọn package Python.
+2. Xóa thư mục repo nếu không cần giữ source nữa.
+3. Giữ hoặc xóa an toàn thư mục tài nguyên riêng tùy nhu cầu.
+4. Gỡ Android Studio, Git, Python hay Java trong Windows Settings nếu không dùng cho việc khác.
 
 Tiếp theo: [Nhận và xác minh bộ tài nguyên riêng](04-private-resources.md).

@@ -1386,6 +1386,36 @@ class WhatIfV2AndB50Tests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(cards[0].score, 9_801_234)
             self.assertEqual(cards[1].song_id, "off_play_01")
 
+    async def test_b30_commands_reject_private_profiles_and_b30n_uses_b50_max(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, game_db, map_db = self._build_pre_9plus_repo(directory)
+            with closing(sqlite3.connect(game_db)) as conn:
+                conn.execute("UPDATE user SET is_profile_public = 0 WHERE user_id = 1")
+                conn.commit()
+
+            data = b30n_generator._query_b30n_data(game_db, 1)
+            self.assertLessEqual(len(data["entries"]), 39)
+            expected_b50 = discord_bot_core.potential_v7([e["rating"] for e in data["entries"]])
+            self.assertAlmostEqual(data["theory_max"], expected_b50, places=6)
+
+            root = Path(directory)
+            settings = discord_bot.BotSettings(
+                game_db, map_db, root / "b30.py", root, root / "bot.log"
+            )
+            bot = discord_bot.build_bot(settings)
+            bot.repository = repo
+            try:
+                for cmd_name in ("b30", "b30n", "b30n2"):
+                    cmd = bot.tree.get_command(cmd_name)
+                    other = _ViewInteraction(user_id=999, client=bot)
+                    await cmd.callback(other, "NoNinePlus", None)
+                    replies = other.response.sent + other.followup.sent
+                    self.assertEqual(len(replies), 1, f"{cmd_name} should reject private profile")
+                    msg = str(replies[0].get("content") or "") + " " + str(getattr(replies[0].get("embed"), "description", "") or "")
+                    self.assertIn("private", msg.lower())
+            finally:
+                await bot.close()
+
 
 if __name__ == "__main__":
     unittest.main()

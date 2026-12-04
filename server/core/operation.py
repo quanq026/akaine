@@ -2,6 +2,7 @@ from .bundle import BundleParser
 from .constant import Constant
 from .download import DownloadList
 from .error import NoData
+from .ptt_v7 import best_potential, stored_potential
 from .save import SaveData
 from .score import Score
 from .sql import Connect, Sql
@@ -41,8 +42,11 @@ class RefreshAllScoreRating(BaseOperation):
             x = c.fetchall()
 
             songs = [i[0] for i in x]
-            c.execute(
-                f'''update best_score set rating=0 where song_id not in ({','.join(['?']*len(songs))})''', songs)
+            if songs:
+                c.execute(
+                    f'''update best_score set rating=0 where song_id not in ({','.join(['?']*len(songs))})''', songs)
+            else:
+                c.execute('''update best_score set rating=0''')
 
             for i in x:
                 for j in range(0, 5):
@@ -97,6 +101,8 @@ class RefreshAllScoreRating(BaseOperation):
                 if values:
                     Sql(c).update_many('recent30', ['rating'], values, [
                         'user_id', 'r_index'], where_values)
+                new_ptt = stored_potential(best_potential(c, user_id))
+                c.execute('''update user set rating_ptt = ? where user_id = ?''', (new_ptt, user_id))
 
 
 class RefreshSongFileCache(BaseOperation):
@@ -170,9 +176,12 @@ class SaveUpdateScore(BaseOperation):
             song_id_2 = [i['song_id'] for i in save.clearlamps_data]
             song_id = list(set(song_id_1 + song_id_2))
 
-            c.execute(
-                f'''select song_id, rating_pst, rating_prs, rating_ftr, rating_byn, rating_etr from chart where song_id in ({','.join(['?']*len(song_id))})''', song_id)
-            x = c.fetchall()
+            if song_id:
+                c.execute(
+                    f'''select song_id, rating_pst, rating_prs, rating_ftr, rating_byn, rating_etr from chart where song_id in ({','.join(['?']*len(song_id))})''', song_id)
+                x = c.fetchall()
+            else:
+                x = []
             song_chart_const = {i[0]: [i[1], i[2], i[3], i[4], i[5]]
                                 for i in x}  # chart const * 10
 
@@ -200,6 +209,8 @@ class SaveUpdateScore(BaseOperation):
 
             c.executemany(
                 '''insert or replace into best_score values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''', new_scores)
+            new_ptt = stored_potential(best_potential(c, self.user.user_id))
+            c.execute('''update user set rating_ptt = ? where user_id = ?''', (new_ptt, self.user.user_id))
 
     def _all_update(self):
         with Connect() as c:
@@ -241,6 +252,8 @@ class SaveUpdateScore(BaseOperation):
 
                 c.executemany(
                     '''insert or replace into best_score values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)''', new_scores)
+                new_ptt = stored_potential(best_potential(c, user.user_id))
+                c.execute('''update user set rating_ptt = ? where user_id = ?''', (new_ptt, user.user_id))
 
 
 class UnlockUserItem(BaseOperation):

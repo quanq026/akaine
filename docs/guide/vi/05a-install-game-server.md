@@ -2,12 +2,11 @@
 
 [English](../05a-install-game-server.md) | Tiếng Việt
 
-Chương này hướng dẫn chạy API Akaine 7.3.1 trên máy Linux. Hãy chuẩn bị [bundle và nội dung trên R2](05-cloudflare-content.md) trước khi cài. DB mới khởi tạo chưa có người chơi. Để chơi từ game, bạn cần APK Akaine 7.3.1 phù hợp hostname của server.
+Chương này dựng API Akaine 7.3.1 trên Ubuntu 24.04 chạy sau nginx và HTTPS. Nhớ làm xong [cấu hình R2 và Cloudflare](05-cloudflare-content.md) trước để có sẵn bundle và signing secret. Bản cài mới bắt đầu với database SQLite trống; người chơi kết nối bằng APK 7.3.1 trỏ đúng domain của bạn ở Chương 6.
 
-## 1. Chuẩn bị Linux instance
+## 1. Chuẩn bị server Linux
 
-Các lệnh trong phần này chạy trong Lightsail SSH terminal. Đăng nhập bằng user `ubuntu`,
-SSH key và static IP từ chương 2. Mỗi lần paste một block.
+SSH vào Lightsail bằng user `ubuntu`, file `.pem` và static IP từ Chương 2, rồi tạo tài khoản hệ thống `akaine` không có shell đăng nhập:
 
 ```bash
 set -e
@@ -20,13 +19,11 @@ fi
 sudo install -d -o akaine -g akaine -m 0750 /srv/akaine
 ```
 
-`akaine` là service account, tách khỏi SSH login của bạn. Server sẽ chạy bằng account
-này và ghi vào project directory của nó. Nếu apt báo lỗi, hãy dừng và giải quyết trước
-khi clone source.
+Chạy server dưới quyền `akaine` giúp tách biệt khỏi user SSH `ubuntu`. Nếu `apt` lỗi, xử lý dứt điểm trước khi clone repo.
 
-## 2. Cài public source và Python package
+## 2. Clone repo và cài package Python
 
-Vẫn trong Linux terminal. `set -e` dừng block ngay khi một command lỗi:
+Chạy trên thư mục `/srv/akaine/repo` mới và rỗng:
 
 ```bash
 set -e
@@ -40,17 +37,11 @@ sudo -u akaine /srv/akaine/repo/.venv/bin/python -c 'import flask, cryptography,
 sudo -u akaine /srv/akaine/repo/.venv/bin/python -m compileall -q /srv/akaine/repo/server
 ```
 
-Project có thư mục `server/` bên trong Git checkout. Python virtual environment ở
-`/srv/akaine/repo/.venv`; service template dùng interpreter đó. Package check in
-`Server packages ready`; source compilation thành công thường không
-in gì. Dependency file cũng chuẩn bị Discord bot tùy chọn ở chương
-5b. Các lệnh dành cho `/srv/akaine/repo` mới và rỗng. Nếu đã có
-repository ở đó, hãy kiểm tra nó thay vì clone đè.
+Một venv này dùng chung cho cả game server lẫn Discord bot ở Chương 5b. Chờ dòng `Server packages ready` và `compileall -q` thoát im lặng.
 
 ## 3. Cung cấp content file đã xác minh
 
-Public checkout không chứa playable songlist hoặc bundle byte. Từ private kit đã xác
-minh, hãy tìm:
+Public repo không chứa songlist hay file bundle thật. Lấy đúng bộ file cùng đợt từ bộ tài nguyên 7.3.1 của bạn:
 
 ```text
 server songlist              -> database/songs/songlist
@@ -61,12 +52,9 @@ matching native packlist      -> database/client_catalogs/7.3.1/packlist
 bundle parts                  -> R2 bundle/<alias>_0.cb ...
 ```
 
-Manifest và các part phải dùng cùng alias. Chương 5 upload part lên R2; server này chỉ
-cần manifest. Nếu kit thiếu file hoặc verification không pass, dừng lại và lấy content
-set khớp nhau.
+Manifest và các file `.cb` phải cùng một version alias. R2 giữ các file `.cb` (Chương 5); game server cần file manifest JSON, catalogue và metadata.
 
-Mở Windows PowerShell mới. Các lệnh hỏi vị trí file thật rồi upload chúng vào account
-`ubuntu`:
+Mở **Windows PowerShell** để đẩy bộ file này vào thư mục intake tạm trên Lightsail:
 
 ```powershell
 $sshKey = Get-Item (Read-Host "Full path to the Lightsail SSH private key")
@@ -97,7 +85,7 @@ if ($LASTEXITCODE -ne 0) { throw "Song file upload failed." }
 "Packlist SHA256: $((Get-FileHash -Algorithm SHA256 $packlist.FullName).Hash.ToLowerInvariant())"
 ```
 
-Quay lại Linux SSH terminal và nhập manifest filename mà PowerShell vừa in:
+Quay lại **Linux SSH**, đưa file vào đúng vị trí dưới quyền sở hữu của `akaine` và kiểm tra cấu trúc JSON:
 
 ```bash
 set -e
@@ -131,14 +119,11 @@ print('7.3.1 content files ready')
 PY
 ```
 
-Server đọc songlist để quyết định unlock và download, metadata để lấy download filename
-và checksum, manifest để lấy bundle version và part URL. Chỉ cài manifest sẽ không làm
-song download hoạt động.
-Lệnh cuối phải in `7.3.1 content files ready`.
+Đảm bảo thấy dòng `7.3.1 content files ready` trước khi đi tiếp.
 
-## 4. Cấu hình server 7.3.1
+## 4. Cấu hình `config.py` và signed asset delivery
 
-Sao chép cấu hình mẫu rồi nhập thông tin trong file `config.py` riêng của bạn.
+Copy file mẫu 7.3.1 với quyền `0600` rồi chỉnh sửa:
 
 ```bash
 sudo -u akaine cp /srv/akaine/repo/server/config.7.3.1.example.py /srv/akaine/repo/server/config.py
@@ -146,34 +131,37 @@ sudo chmod 0600 /srv/akaine/repo/server/config.py
 sudo -u akaine nano /srv/akaine/repo/server/config.py
 ```
 
-Điền tên admin, mật khẩu và khóa bí mật riêng. Đặt URL R2 cho bundle và URL HTTPS của server cho đường tải từng bài. Mẫu dùng cổng nội bộ 18080. Đổi `7.3.1.1` thành `versionNumber` trong manifest của bạn, ở cả mục target và epoch. Tính SHA-256 cho bốn file rồi chép từng hash vào đúng dòng trong cấu hình.
+Điền đủ các mục sau:
+- thông tin admin và một `SECRET_KEY` ngẫu nhiên mới
+- `USE_PROXY_FIX = True` (đã bật sẵn trong mẫu để rate limit đọc đúng IP client sau nginx)
+- URL R2 cho bundle (`https://assets.example.com/bundle`) và URL prefix tải từng bài
+- đúng `versionNumber` từ manifest vào `FRESH_INSTALL_APP_BUNDLE_OVERRIDES['7.3.1']` và `DYNAMIC_CLIENT_7_3_CATALOG_EPOCH`
+- đúng mã SHA-256 của 4 file nội dung đã ghim:
 
 ```bash
 cd /srv/akaine/repo/server
 sha256sum database/songs/songlist database/song_metadata.json database/client_catalogs/7.3.1/packlist database/bundle/*.json
 ```
 
-Cấu hình mẫu dùng thư mục nhạc trên server cho tải từng bài. Nếu dùng Worker phát nhạc có chữ ký từ R2 (khuyến nghị), xem [Cấu hình Cloudflare và R2](05-cloudflare-content.md) và ghi đúng chuỗi bí mật ký vào `/srv/akaine/repo/server/.asset-signing.env` (được `arcaea-server.service` tự nạp khi khởi chạy):
+Nếu bạn dùng Worker phát file có chữ ký từ R2 ở [Chương 5](05-cloudflare-content.md) (khuyến nghị cho nhạc và fan chart AKFC), bật `ASSET_SIGNING_ENABLED = True` và `ASSET_SIGNED_PREFIX = '/protected/songs'` trong `config.py`, rồi ghi đúng chuỗi bí mật từ Chương 5 Bước 7 vào `/srv/akaine/repo/server/.asset-signing.env` (`arcaea-server.service` sẽ tự nạp file này):
 
 ```bash
 sudo install -o akaine -g akaine -m 0600 /dev/null /srv/akaine/repo/server/.asset-signing.env
 sudo -u akaine nano /srv/akaine/repo/server/.asset-signing.env
 # Add:
-# PROTECTED_ASSET_SIGNING_SECRET=<same-secret-configured-on-your-worker>
+# ASSET_SIGNING_SECRET=<same-secret-configured-on-your-worker>
 ```
 
-Xác minh cấu hình trước khi khởi động.
+Kiểm tra config và file nội dung trước khi khởi chạy `systemd`:
 
 ```bash
 cd /srv/akaine/repo/server
 sudo -u akaine /srv/akaine/repo/.venv/bin/python -m tools.check_content
 ```
 
-Lệnh phải in `7.3.1 content ready` cùng số pack và số file nhạc cục bộ. Nếu có file thiếu, bổ sung ở `database/songs/<song-id>/` rồi kiểm lại trước khi bật service. Sau khi cài client tương thích, thử tải và chơi một bài có nút Download.
+Kết quả phải báo `7.3.1 content ready` kèm số pack và số file cục bộ. Thiếu file nào thì bổ sung vào `database/songs/<song-id>/` rồi chạy lại cho xanh.
 
-## 5. Khởi động service và kiểm tra HTTP local
-
-Trong Linux terminal:
+## 5. Khởi động systemd service và kiểm tra localhost
 
 ```bash
 set -e
@@ -184,15 +172,11 @@ sudo systemctl is-active arcaea-server.service
 curl --fail --silent --show-error http://127.0.0.1:18080/
 ```
 
-Service phải báo `active` và lệnh cuối trả `Hello World!`. Nếu không, kiểm tra
-`sudo journalctl -u arcaea-server.service -n 80 --no-pager`. Hãy sửa content thiếu,
-JSON lỗi, credential trống hoặc permission tại nguồn. Service phải khỏe ở local trước
-khi cấu hình nginx.
+Phải thấy `active` và `Hello World!`. Nếu không, chạy `sudo journalctl -u arcaea-server.service -n 80 --no-pager` để xem lỗi thật trước khi cấu hình nginx.
 
-## 6. Đặt nginx và HTTPS trước service
+## 6. Đặt nginx và HTTPS phía trước
 
-Giữ `api` DNS record ở chế độ **DNS only** cho tới khi certificate hoạt động. Trong
-Linux terminal, chỉ nhập domain đã đăng ký, không kèm `api.` hay `https://`:
+Giữ bản ghi `api` trên Cloudflare ở **DNS only** cho tới khi Certbot cấp xong chứng chỉ. Nhập domain gốc không kèm `api.` hay `https://`:
 
 ```bash
 set -e
@@ -211,8 +195,7 @@ sudo systemctl reload nginx
 curl --fail --silent --show-error -H "Host: api.$domain" http://127.0.0.1/
 ```
 
-Lệnh cuối phải trả `Hello World!`. Lấy và cài certificate bằng Certbot khi DNS vẫn trỏ
-thẳng tới server:
+Khi nginx đã trả `Hello World!`, chạy Certbot cấp chứng chỉ TLS:
 
 ```bash
 set -e
@@ -223,19 +206,11 @@ sudo /snap/bin/certbot renew --dry-run
 curl --fail --silent --show-error "https://api.$domain/"
 ```
 
-Trả lời các prompt email và điều khoản của Certbot. Lệnh cuối phải trả `Hello World!`
-qua HTTPS. Trong Cloudflare, đổi `api` DNS record thành **Proxied** và chọn
-**SSL/TLS → Overview → Full (strict)** chỉ sau khi certificate hoạt động. Giữ `link` ở
-DNS only.
+Thấy `https://api.$domain/` trả `Hello World!` rồi mới vào Cloudflare chuyển `api` sang **Proxied** (đám mây cam) và bật **SSL/TLS → Overview → Full (strict)**. Nếu có tạo bản ghi `link`, giữ nguyên **DNS only**. Tham khảo thêm [tài liệu Full (strict) của Cloudflare](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/) và [hướng dẫn nginx của Certbot](https://certbot.eff.org/instructions?os=snap&ws=nginx) nếu gặp lỗi TLS.
 
-[Điều kiện Full (strict) của Cloudflare](https://developers.cloudflare.com/ssl/origin-configuration/ssl-modes/full-strict/)
-yêu cầu certificate hợp lệ tại origin. [Hướng dẫn nginx của
-Certbot](https://certbot.eff.org/instructions?os=snap&ws=nginx) mô tả lệnh cài
-certificate và kiểm tra gia hạn.
+## 7. Xác minh `/game/content_bundle` qua public HTTPS
 
-## 8. Xác minh bundle API qua public hostname
-
-Trong Windows PowerShell, đặt `$apiHost` là hostname của bạn:
+Từ **Windows PowerShell**, kiểm tra cả hai kịch bản: client mới cài (`0.0.0`) và client đã có sẵn bundle đích:
 
 ```powershell
 $apiHost = Read-Host "Game API hostname without https://"
@@ -271,30 +246,28 @@ if (@($currentResponse.value.orderedResults).Count -ne 0) {
 "Current-version bundle check passed: $targetVersion"
 ```
 
-Request thứ hai chứng minh client ở target version không tải lại. API hostname không
-được có Cloudflare cache `HIT` cho route này. Bundle part và
-song object còn cần kiểm tra R2/CDN cùng client riêng ở chương 5, 7 và 9.
+Request thứ hai đảm bảo client đã ở đúng version sẽ nhận `orderedResults` rỗng thay vì tải lặp mãi.
 
 ## Tạo tài khoản và kiểm quyền
 
-Nếu dùng Discord, qua [chương bot](05b-discord-bot.md) rồi gõ `/create`. Nếu cài server không kèm bot, tạo acc thử trên terminal Linux. Mật khẩu nhập khi chương trình hỏi.
+Nếu chạy Discord bot, dùng `/create` ở [Chương 5b](05b-discord-bot.md). Nếu không chạy bot, tạo tài khoản test ngay trên SSH (tool hỏi mật khẩu ẩn, không truyền qua argv):
 
 ```bash
 cd /srv/akaine/repo/server
 sudo -u akaine /srv/akaine/repo/.venv/bin/python tools/create_user_cli.py TestPlayer
 ```
 
-Acc mới nhận pack, bài lẻ, nhân vật và các quyền mở khóa có trong DB của bạn. Sau khi đăng nhập, chọn **Cloud Sync → Download** trong game. Nếu cần kiểm các acc đã có sau khi thêm nội dung, chạy lệnh này để xem trước.
+Tài khoản mới tự nhận toàn bộ pack, bài lẻ, nhân vật và unlock có trong catalogue của server. Đăng nhập trong game rồi bấm **Cloud Sync → Download**. Sau này mỗi lần thêm bài hoặc pack mới, xem trước các mục còn thiếu trên acc cũ bằng `--dry-run`:
 
 ```bash
 sudo -u akaine /srv/akaine/repo/.venv/bin/python tools/create_user_cli.py --repair-existing all --dry-run
 ```
 
-Xem `expected_content` để biết số quyền mà DB của bạn có. `inserted`, `raised_null_or_zero_to_one` và `full_characters_added` là số mục còn thiếu trước khi bù. Sao lưu DB theo [chương 5c](05c-backup-recovery.md) rồi bỏ `--dry-run` nếu muốn áp dụng. Có thể thay `all` bằng `user_id` để kiểm một acc.
+Kiểm tra `expected_content`, `inserted`, `raised_null_or_zero_to_one` và `full_characters_added`. Nhớ backup SQLite ([Chương 5c](05c-backup-recovery.md)) trước khi bỏ `--dry-run` để ghi thật (có thể thay `all` bằng một `user_id` cụ thể).
 
 ## Cập nhật PTT trên server đã có người chơi
 
-Bỏ qua bước này nếu cài mới. Server tính PTT theo Best 50, trong đó 10 bài đầu được tính hai lần. Lệnh đầu xem trước thay đổi. Lệnh sau sao lưu SQLite vào file riêng trước khi ghi.
+Bỏ qua bước này nếu bạn vừa cài database trắng. Akaine 7.3.1 tính Potential theo chuẩn Best 50 (`ptt_v7`), nhân đôi 10 bài cao nhất (`(2 * sum(top10) + sum(next40)) / 60`). Xem trước rồi mới chạy kèm backup tự động:
 
 ```bash
 cd /srv/akaine/repo/server
@@ -302,11 +275,10 @@ sudo -u akaine /srv/akaine/repo/.venv/bin/python -m tools.recompute_ptt database
 sudo -u akaine /srv/akaine/repo/.venv/bin/python -m tools.recompute_ptt database/arcaea_database.db --backup /srv/akaine/pre-b50.db
 ```
 
-Script in số tài khoản được cập nhật. Nếu chạy lại sau khi có điểm mới, hãy dùng tên file sao lưu mới.
+Nếu sau này chạy lại khi có điểm mới, nhớ đổi sang tên file backup mới.
 
 ## Kết nối client
 
-Để đăng nhập từ game, APK Akaine 7.3.1 phải được build cho đúng hostname của server bạn. Nếu chưa có APK phù hợp, dùng các lệnh HTTP ở trên để kiểm server.
+Server đã qua hết các bước kiểm tra trên thì bạn có thể cài thêm Discord bot, thiết lập backup rồi sang Chương 6 build APK 7.3.1.
 
-Tiếp theo: [Chạy Discord bot tùy chọn](05b-discord-bot.md), rồi
-[sao lưu server](05c-backup-recovery.md).
+Tiếp theo: [Chạy Discord bot tùy chọn](05b-discord-bot.md), rồi [sao lưu server](05c-backup-recovery.md).

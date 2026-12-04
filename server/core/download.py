@@ -57,7 +57,11 @@ def get_song_file_md5(song_id: str, file_name: str) -> str:
 
 
 def _asset_signing_secret() -> str:
-    return Constant.ASSET_SIGNING_SECRET or os.environ.get('ASSET_SIGNING_SECRET', '')
+    return (
+        Constant.ASSET_SIGNING_SECRET
+        or os.environ.get('ASSET_SIGNING_SECRET')
+        or os.environ.get('PROTECTED_ASSET_SIGNING_SECRET', '')
+    )
 
 
 def is_asset_signing_enabled(song_id: str) -> bool:

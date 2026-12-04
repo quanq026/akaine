@@ -1,39 +1,27 @@
 # Run the Discord bot
 
-The bot is optional. It creates and links game accounts, shows recent scores,
-renders B30 and lists all players in a paginated ranking. Complete the game
-server installation in chapter 5a first; the bot reads the same SQLite
-database.
+English | [Tiếng Việt](vi/05b-discord-bot.md)
+
+Lygus Bot is optional. It runs next to the game server on the same SQLite database and handles account provisioning, Discord linking, recent scores, 7.3.1 Best 50 `/whatif` planning, B30/B39 card rendering, and paginated server rankings. Finish [Chapter 5a](05a-install-game-server.md) first so `arcaea_database.db` exists.
 
 ## Create the Discord application
 
-1. Open the [Discord Developer Portal](https://discord.com/developers/applications)
-   and create an application for your server.
-2. Open its **Bot** settings and create or reset the bot token. Save the token
-   in your password manager; Discord may show it only once.
-3. In the application's installation settings, allow installation to your
-   server with the `bot` and `applications.commands` scopes. Grant only the
-   permissions needed to view channels, send messages and embed links.
-4. Use the installation link to add it to your test Discord server.
+1. Open the [Discord Developer Portal](https://discord.com/developers/applications) and create an application.
+2. Under **Bot**, generate/reset the bot token and save it in your password manager (Discord shows it once).
+3. Under **Installation** / OAuth2, invite the bot to your server with the `bot` and `applications.commands` scopes and minimal permissions (view channels, send messages, embed links, attach files).
 
-Discord's [application-command documentation](https://docs.discord.com/developers/docs/interactions/slash-commands)
-explains why the `applications.commands` scope is needed. The token is a
-password for the bot, not the application's public ID.
+See Discord's [slash-command docs](https://docs.discord.com/developers/docs/interactions/slash-commands) if commands fail to appear. Remember the bot token is a password, not the public Application ID.
 
-## Configure the bot on Lightsail
-
-In the Linux SSH terminal, copy the environment example:
+## Configure `.lygus.env` on Lightsail
 
 ```bash
 sudo install -o akaine -g akaine -m 0600 /srv/akaine/repo/server/.env.example /srv/akaine/repo/server/.lygus.env
 sudo -u akaine nano /srv/akaine/repo/server/.lygus.env
 ```
 
-Put the bot token after `LYGUS_BOT_TOKEN=`. Check that every path starts with
-`/srv/akaine/repo/server`; the example already uses this layout. Replace
-`api.example.com` with your own API hostname. Save and exit the editor.
+Paste your token after `LYGUS_BOT_TOKEN=`, verify every path starts with `/srv/akaine/repo/server`, and swap `api.example.com` for your real API hostname.
 
-Check that the token field is non-empty without displaying it:
+Verify the token and DB path without printing the secret:
 
 ```bash
 sudo -u akaine /srv/akaine/repo/.venv/bin/python - <<'PY'
@@ -47,16 +35,9 @@ print('Discord bot environment ready')
 PY
 ```
 
-The game server must have started at least once so its database exists.
+Supported path variables: `LYGUS_SERVER_ROOT`, `LYGUS_GAME_DB`, `LYGUS_MAPPING_DB`, `LYGUS_LOG_PATH`, and optional `LYGUS_B30_GENERATOR` (defaults to `tools/b30_generator.py`). Drop any leftover `LYGUS_CREATE_CLI` from older configs—account creation runs inside an atomic Python transaction with no password argv.
 
-The supported path settings are `LYGUS_SERVER_ROOT`, `LYGUS_GAME_DB`,
-`LYGUS_MAPPING_DB` and `LYGUS_LOG_PATH`; `LYGUS_B30_GENERATOR` is optional and
-defaults to `tools/b30_generator.py` below the server root. The current bot does
-not use `LYGUS_CREATE_CLI`; remove that obsolete setting from an older private
-environment file. No account-creation subprocess or password command-line
-argument is required.
-
-If you are importing an existing SQLite database that uses WAL, Discord account creation will stop. Use the account command in chapter 5a or have an administrator review the database before changing its journal mode. A fresh setup from chapter 5a does not need that change.
+**SQLite journal mode:** `BotRepository.create_account` attaches `arcaea_database.db` and `discord_bot.db` in one atomic transaction and fails closed if either DB uses `WAL`. Fresh Chapter 5a installs already use standard rollback-journal mode; do not flip either DB to `WAL`.
 
 ## Start and verify
 
@@ -68,23 +49,26 @@ sudo systemctl enable --now lygus-bot.service
 sudo systemctl is-active lygus-bot.service
 ```
 
-The service should report `active`. Open Discord and confirm the bot is online. If commands are missing, wait for synchronization and try `/help`.
+Once it shows `active`, check that the bot is online in Discord and try `/help`.
 
-### Create your first account
+## First account and command overview
 
-1. Complete [the content setup in chapter 5a](05a-install-game-server.md#3-supply-the-verified-content-files). The bot grants items from the catalogue installed on your server. This guide uses 7.3.1 content.
-2. In Discord, run `/create` and enter a username and password in the private dialog. Save the details the bot returns and try `/profile` for your new account.
-3. Sign in to the game, choose **Cloud Sync → Download**, then check a pack and a character from your content set. If either is missing, review the content setup. See [how to check account access](05a-install-game-server.md#create-an-account-and-check-access) for an administrator preview.
+1. Make sure [Chapter 5a's content files](05a-install-game-server.md#3-supply-the-verified-content-files) are installed—`/create` grants items from your server's active catalogue.
+2. Run `/create` in Discord and enter a username and password in the modal. Check `/profile` right after.
+3. Log in on your 7.3.1 client, tap **Cloud Sync → Download**, and confirm packs and partners appear. See [account repair](05a-install-game-server.md#create-an-account-and-check-access) if you add more songs later.
 
-Use `/link` if you already have an account, `/account` to manage linked Discord users and choose your default account (`⭐ Set Default`), `/default` to quickly view/switch which linked account commands use automatically, `/memories` to let the primary owner set Memories (`0–9999`, once every 30 minutes, also available via `💎 Memories` in `/account`), or `/dev_key` to issue your own personal read-only Bearer API key (`60 req / 60s`, public profiles only; no assets or account endpoints) (up to 3 Discord links per Akaine account with primary ownership control, 5-attempt `/link` lockout, and DM alerts on new links). `/profile`, `/recent` (alias `/rs`), `/score`, `/compare`, `/top`, `/whatif`, `/progress`, `/b30`, `/b30n` (Chieri vertical card), and `/b30n2` (16:10 widescreen) accept an Akaine username or the `discord_profile` option; `/song`, `/random`, `/lb`, and `/ranking` inspect charts and server leaderboards (five players per page). Score cards and `/b30n` images render with Pillow using your local `assets/jackets/`, `assets/char/`, and optional Apache-2.0 theme assets (`assets/card_theme/` from `SkyDynamic/nonebot-plugin-arcaeabot`).
+What the bot gives players:
 
-If the service is not active, inspect only its recent status and logs:
+- **Accounts & keys:** `/link` (up to 3 Discord accounts per Akaine account with primary-owner control, 5-attempt lockout, and DM alerts), `/account` (manage links, `⭐ Set Default`, `💎 Memories`), `/default` (quick default-account switcher), `/memories` (primary owner sets `0–9999` once every 30 min), and `/dev_key` (issues a personal read-only Bearer key for [External API v1](../EXTERNAL_API.md), rate-limited to `60 req / 60s`, public profiles only).
+- **Profiles, scores & B30/B39 cards:** `/profile`, `/recent` (`/rs`), `/score`, `/compare`, `/top`, `/progress`, `/b30`, `/b30n` (Chieri vertical card using 7.3.1 B50 `MAX` math), and `/b30n2` (16:10 widescreen) all accept an Akaine `username` or `discord_profile` and refuse lookups on private profiles unless the caller owns that account. Cards render via Pillow using your local `assets/jackets/`, `assets/char/`, and optional Apache-2.0 theme files (`assets/card_theme/` from `SkyDynamic/nonebot-plugin-arcaeabot`).
+- **7.3.1 Best 50 `/whatif` planner:** runs on your own linked account (`target_ptt`, `chart_query`, `target_score`, `max_cc`, `include_custom`). Estimates your comfort ceiling from existing B50 plays so small PTT jumps suggest realistic charts instead of walls outside your skill range, plans single-chart or multi-chart paths, lets you toggle `xd_fan_album` custom charts on/off, and includes quick buttons (including a jump straight from `/rs`).
+- **Catalogue & leaderboards:** `/song`, `/random` (filters to a sensible comfort band for linked players unless you pick an explicit difficulty/level range), `/lb`, and `/ranking` (5 players per page).
+
+If the service fails to start, inspect recent logs without posting tokens or unredacted player data:
 
 ```bash
 sudo systemctl status lygus-bot.service --no-pager
 sudo journalctl -u lygus-bot.service -n 60 --no-pager
 ```
-
-Do not paste the token or unredacted account logs into a public issue.
 
 Next: [Back up and restore the server](05c-backup-recovery.md).

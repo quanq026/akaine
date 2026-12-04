@@ -230,6 +230,65 @@ class ExternalApiV1Tests(unittest.TestCase):
         with self.assertRaises(discord_bot_core.PermissionDenied):
             repo.issue_community_api_key(502, "retry")
 
+    def test_fresh_database_init_schema_and_null_privacy_fail_closed(self) -> None:
+        from core.init import DatabaseInit
+        from core.user import UserInfo
+        from tools.create_user_cli import create_account
+
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        game_db = root / "arcaea_database.db"
+        log_db = root / "arcaea_log.db"
+        map_db = root / "discord_bot.db"
+        assets = root / "assets"
+        (assets / "jackets").mkdir(parents=True)
+        (assets / "char").mkdir(parents=True)
+
+        DatabaseInit(str(game_db), str(SERVER_ROOT / "database" / "init")).init()
+        with closing(sqlite3.connect(log_db)) as conn:
+            conn.executescript(
+                "CREATE TABLE user_score (user_id INTEGER, song_id TEXT, difficulty INTEGER, "
+                "time_played INTEGER, score INTEGER, shiny_perfect_count INTEGER, perfect_count INTEGER, "
+                "near_count INTEGER, miss_count INTEGER, health INTEGER, modifier INTEGER, "
+                "clear_type INTEGER, rating REAL);"
+            )
+            conn.commit()
+
+        pub = create_account(game_db, "FreshPublic", "Str0ngPass!1")
+        priv = create_account(game_db, "FreshPrivate", "Str0ngPass!2")
+        null_user = create_account(game_db, "FreshNull", "Str0ngPass!3")
+
+        with closing(sqlite3.connect(game_db)) as conn:
+            u = UserInfo(conn.cursor(), priv["user_id"])
+            u.change_profile(is_public=False)
+            conn.execute("UPDATE user SET is_profile_public = NULL WHERE user_id = ?", (null_user["user_id"],))
+            conn.commit()
+
+        repo = discord_bot_core.BotRepository(game_db, map_db)
+        repo.migrate_mapping_schema()
+        repo.register_mapping(601, pub["user_id"], "FreshPublic", pub["user_code"])
+        token, _ = repo.issue_community_api_key(601, "fresh-check")
+
+        app = Flask("external_fresh_test")
+        app.register_blueprint(
+            external_v1.create_blueprint(
+                game_db_path=game_db,
+                log_db_path=log_db,
+                mapping_db_path=map_db,
+                asset_root=assets,
+            )
+        )
+        client = app.test_client()
+
+        # Default create_blueprint (no public_until) requires Bearer token
+        self.assertEqual(client.get("/external/v1/players").status_code, 401)
+
+        res = client.get("/external/v1/players", headers={"Authorization": f"Bearer {token}"})
+        self.assertEqual(res.status_code, 200)
+        ids = [row["user_id"] for row in res.get_json()["data"]]
+        self.assertEqual(ids, [pub["user_id"]])
+
 
 if __name__ == "__main__":
     unittest.main()

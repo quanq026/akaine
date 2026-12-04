@@ -1447,7 +1447,8 @@ def delete_score():
                 user_id = user_id[0]
                 flag[2] = True
             else:
-                error = '玩家不存在 The player does not exist.'
+                flash('玩家不存在 The player does not exist.')
+                return redirect(url_for('index.change_score'))
 
         if flag[0] or flag[1] or flag[2]:
             sql = '''delete from best_score where '''

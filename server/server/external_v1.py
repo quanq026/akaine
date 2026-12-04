@@ -43,7 +43,6 @@ CHART_COLUMNS = (
 )
 ASSET_PART_PATTERN = re.compile(r"^[A-Za-z0-9_.-]+$")
 ASSET_EXTENSIONS = {".jpg", ".jpeg", ".png", ".webp"}
-PUBLIC_UNTIL_DEFAULT = "2026-09-18T08:32:49Z"
 ANONYMOUS_REQUEST_LIMIT = 300
 ANONYMOUS_WINDOW_SECONDS = 60
 COMMUNITY_REQUEST_LIMIT = 60
@@ -88,9 +87,8 @@ def create_blueprint(
     log_db = Path(log_db_path or root / "database/arcaea_log.db")
     mapping_db = Path(mapping_db_path or root / "database/discord_bot.db")
     assets = Path(asset_root or root / "assets")
-    anonymous_deadline = _public_until(
-        public_until or os.environ.get("EXTERNAL_API_PUBLIC_UNTIL", PUBLIC_UNTIL_DEFAULT)
-    )
+    raw_public_until = public_until if public_until is not None else os.environ.get("EXTERNAL_API_PUBLIC_UNTIL", "").strip()
+    anonymous_deadline = _public_until(raw_public_until) if raw_public_until else None
     if (
         anonymous_limit < 1
         or anonymous_window_seconds < 1
@@ -108,7 +106,7 @@ def create_blueprint(
     bp = Blueprint("external_v1", __name__, url_prefix="/external/v1")
 
     def anonymous_active() -> bool:
-        return datetime.now(timezone.utc) < anonymous_deadline
+        return anonymous_deadline is not None and datetime.now(timezone.utc) < anonymous_deadline
 
     def allow_anonymous_request() -> bool:
         now = monotonic()
@@ -236,9 +234,10 @@ def create_blueprint(
             response.headers["X-RateLimit-Remaining"] = str(
                 getattr(g, "external_api_rate_remaining", 0)
             )
-        response.headers["X-External-API-Public-Until"] = (
-            anonymous_deadline.isoformat().replace("+00:00", "Z")
-        )
+        if anonymous_deadline is not None:
+            response.headers["X-External-API-Public-Until"] = (
+                anonymous_deadline.isoformat().replace("+00:00", "Z")
+            )
         return response
 
     @bp.get("")
@@ -271,7 +270,11 @@ def create_blueprint(
                 "scope": getattr(g, "external_api_scope", "community"),
                 "privacy_filtered": restricted,
                 "anonymous_active": anonymous_active(),
-                "anonymous_until": anonymous_deadline.isoformat().replace("+00:00", "Z"),
+                "anonymous_until": (
+                    anonymous_deadline.isoformat().replace("+00:00", "Z")
+                    if anonymous_deadline is not None
+                    else None
+                ),
                 "anonymous_limit_per_window": anonymous_limit,
                 "anonymous_window_seconds": anonymous_window_seconds,
                 "bearer_supported": True,
@@ -289,12 +292,26 @@ def create_blueprint(
         except ValueError:
             return jsonify({"error": "invalid_pagination"}), 400
         restricted = is_restricted()
-        where_clause = "WHERE COALESCE(is_profile_public, 1) = 1 " if restricted else ""
         connection = _readonly(game_db)
         try:
+            user_cols = {row[1] for row in connection.execute("PRAGMA table_info(user)").fetchall()}
+            select_exprs = []
+            for col in PLAYER_COLUMNS:
+                if col in user_cols:
+                    select_exprs.append(col)
+                elif col == "is_profile_public":
+                    select_exprs.append("0 AS is_profile_public")
+                elif col == "showcase_characters":
+                    select_exprs.append("'[-1,-1,-1]' AS showcase_characters")
+                else:
+                    select_exprs.append(f"NULL AS {col}")
+            if restricted:
+                where_clause = "WHERE COALESCE(is_profile_public, 0) = 1 " if "is_profile_public" in user_cols else "WHERE 0 "
+            else:
+                where_clause = ""
             data = rows(
                 connection,
-                f"SELECT {','.join(PLAYER_COLUMNS)} FROM user {where_clause}ORDER BY user_id LIMIT ? OFFSET ?",
+                f"SELECT {','.join(select_exprs)} FROM user {where_clause}ORDER BY user_id LIMIT ? OFFSET ?",
                 (limit, offset),
             )
         finally:
@@ -321,7 +338,7 @@ def create_blueprint(
                 query = (
                     f"SELECT {selected} FROM best_score b "
                     "JOIN user u ON u.user_id=b.user_id "
-                    "WHERE COALESCE(u.is_profile_public, 1) = 1 "
+                    "WHERE COALESCE(u.is_profile_public, 0) = 1 "
                     "ORDER BY b.user_id,b.rating DESC LIMIT ? OFFSET ?"
                 )
                 parameters = (limit, offset)
@@ -329,7 +346,7 @@ def create_blueprint(
                 query = (
                     f"SELECT {selected} FROM best_score b "
                     "JOIN user u ON u.user_id=b.user_id "
-                    "WHERE COALESCE(u.is_profile_public, 1) = 1 AND u.user_code=? "
+                    "WHERE COALESCE(u.is_profile_public, 0) = 1 AND u.user_code=? "
                     "ORDER BY b.rating DESC LIMIT ? OFFSET ?"
                 )
                 parameters = (user_code, limit, offset)
@@ -365,7 +382,7 @@ def create_blueprint(
                 query = (
                     f"SELECT {selected} FROM recent30 r "
                     "JOIN user u ON u.user_id=r.user_id "
-                    "WHERE COALESCE(u.is_profile_public, 1) = 1 "
+                    "WHERE COALESCE(u.is_profile_public, 0) = 1 "
                     "ORDER BY r.user_id,r.time_played DESC LIMIT ? OFFSET ?"
                 )
                 parameters = (limit, offset)
@@ -373,7 +390,7 @@ def create_blueprint(
                 query = (
                     f"SELECT {selected} FROM recent30 r "
                     "JOIN user u ON u.user_id=r.user_id "
-                    "WHERE COALESCE(u.is_profile_public, 1) = 1 AND u.user_code=? "
+                    "WHERE COALESCE(u.is_profile_public, 0) = 1 AND u.user_code=? "
                     "ORDER BY r.time_played DESC LIMIT ? OFFSET ?"
                 )
                 parameters = (user_code, limit, offset)
@@ -410,7 +427,7 @@ def create_blueprint(
             try:
                 if parsed_user_id is not None:
                     vis = game_conn.execute(
-                        "SELECT COALESCE(is_profile_public, 1) FROM user WHERE user_id=?",
+                        "SELECT COALESCE(is_profile_public, 0) FROM user WHERE user_id=?",
                         (parsed_user_id,),
                     ).fetchone()
                     if vis is None or int(vis[0]) != 1:
@@ -419,7 +436,7 @@ def create_blueprint(
                     private_ids = [
                         int(r[0])
                         for r in game_conn.execute(
-                            "SELECT user_id FROM user WHERE COALESCE(is_profile_public, 1) = 0"
+                            "SELECT user_id FROM user WHERE COALESCE(is_profile_public, 0) != 1"
                         ).fetchall()
                     ]
             finally:

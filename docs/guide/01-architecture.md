@@ -1,90 +1,68 @@
 # How Akaine works
 
-Akaine consists of an Android client, a Python server, a database and a content
-store. This chapter explains how those pieces communicate. The same names
-appear throughout the setup instructions.
+English | [Tiếng Việt](vi/01-architecture.md)
 
-## The five main parts
+Before we touch a server, it helps to see how the pieces fit together. Akaine splits into five parts: an Android client, a Python server, SQLite files, Cloudflare/R2, and an optional Discord bot.
+
+## The five parts
 
 ### 1. Android client
 
-This is the game application installed on a phone or emulator. This guide uses
-the arm64 build of Arcaea `7.3.1` (`1210500`) throughout. The client displays
-the menus, plays music and charts, and sends login or score requests to your
-server. It must be configured to use your domain instead of somebody else's
-server.
+This is the patched Arcaea `7.3.1` (`1210500`) `arm64-v8a` app on your phone or emulator. It renders menus, plays audio and charts, decrypts optional AKFC charts, and talks to your server over HTTPS instead of the stock endpoints.
 
 ### 2. Game server
 
-The game server is a Python application on a Linux computer in the cloud. It
-handles accounts, login, owned songs, partners, saves, scores, World Mode and
-content-download URLs.
+A Python app (`waitress` + Flask) running on a Linux VPS. It handles accounts, login, owned songs and packs, partners, cloud saves, scores, World Mode, Best 50 Potential (`ptt_v7`), and content/song download URLs.
 
-This guide uses Amazon Lightsail, which provides a Linux computer billed by the
-month. You administer it remotely over SSH.
+The guide uses Amazon Lightsail because pricing is flat per month and setup over SSH is straightforward.
 
 ### 3. Database
 
-The server stores accounts, scores and player progress in SQLite files on the
-same machine. No separate database service is required.
+Player accounts, scores, and progress live in local SQLite files (`arcaea_database.db` and, if you run the bot, `discord_bot.db`) on the same box. You do not need a separate PostgreSQL or MySQL server.
 
-The database is private. It must never be uploaded to GitHub or shared with a
-resource kit because it may contain player information.
+Keep both SQLite files in standard rollback-journal mode (`DELETE` / `TRUNCATE` / `PERSIST`), not `WAL`. Account provisioning uses an atomic cross-database `ATTACH DATABASE` transaction and refuses to run if either file is in `WAL` mode. Never commit database files to Git or include them in a shared resource kit.
 
 ### 4. Cloudflare and R2
 
-Cloudflare provides two services here:
+Cloudflare handles two jobs here:
 
-- **DNS** connects names such as `api.example.com` to your server's IP address.
-- **R2 object storage** stores large files such as bundles and song resources
-  without placing them in Git.
+- **DNS & HTTPS proxy**: maps names like `api.example.com` to your Lightsail IP and puts HTTPS in front of your server.
+- **R2 object storage + Worker**: holds big files (content bundles, song audio, encrypted charts) outside Git and serves protected assets through short-lived HMAC-signed URLs.
 
-It also handles HTTPS proxying and caches public files near players.
+### 5. Discord bot (optional)
 
-### 5. Discord bot
+Lygus Bot runs alongside the game server and reads the same SQLite database. It handles account creation and Discord linking, profiles, recent scores, `/whatif` B50 planning, and B30/B39 card rendering.
 
-Lygus Bot is optional. It creates and links accounts, displays profiles and
-recent plays, and renders B30 images. It runs on the server and reads the same
-game database.
+## Hostnames used in this guide
 
-## Names used throughout the guide
+Never use `example.com` literally—swap in the domain you own. Each service gets its own hostname:
 
-The example domain `example.com` is never used as a real address. Replace it
-with the domain you registered. The guide gives each service a separate name:
-
-| Name | Example | Purpose | Cloudflare mode |
+| Role | Example | Purpose | Cloudflare mode |
 | --- | --- | --- | --- |
-| Game API | `api.example.com` | Login, account, score, save and content-bundle responses | Proxied after HTTPS is configured |
-| Link Play | `link.example.com` | Real-time TCP/UDP rooms | DNS only |
-| Asset host | `assets.example.com` | Public bundles and songs plus signed protected downloads | Native R2 Custom Domain and Worker routes |
+| Game API | `api.example.com` | Login, account, score, save, and content-bundle APIs | Proxied (orange cloud) after HTTPS is up |
+| Link Play (optional) | `link.example.com` | Optional legacy TCP/UDP multiplayer rooms | DNS only (grey cloud) |
+| Asset host | `assets.example.com` | Public bundles/songs plus signed protected downloads | R2 Custom Domain + Worker route |
 
-These names can point into the same project while using different delivery
-paths. Do not replace every hostname with one address simply because login
-works. The Android client has separate routes for different API families, and
-Link Play cannot use the normal Cloudflare HTTP proxy.
+Do not collapse everything onto one hostname just because login works. The Android client uses separate routes for different API families, and Link Play cannot run behind Cloudflare's standard HTTP proxy.
 
-Other repeated terms:
+Terms you will see again:
 
 | Term | Meaning |
 | --- | --- |
-| App version | Android client version. This repository supports `7.3.1`. |
-| Content version | Version of the downloadable bundle. It changes without changing the APK. |
-| Bundle | Manifest plus partition files containing catalogues and selector resources. |
-| Remote song | A song whose playable files are requested after the bundle is installed. |
-| Staging | Isolated test deployment used before production. |
-| Production | Deployment used by normal players. |
-| Artifact | A concrete output such as an APK, manifest or bundle part, identified by its hash. |
+| App version | Android client version. This repo targets `7.3.1`. |
+| Content version | Downloadable bundle version (`7.3.1.<N>`). Updates without rebuilding the APK. |
+| Bundle | Manifest (`<ver>.json`) plus `.cb` part files carrying catalogues and selector assets. |
+| Remote song | A song whose playable audio and `.aff` files download on demand after the bundle installs. |
+| Staging | Isolated test environment checked before touching production. |
+| Production | The live server players connect to. |
+| Artifact | A concrete build output (APK, manifest, bundle part) tracked by SHA-256 hash. |
 
-## What happens when a player logs in
+## Login flow
 
-1. The Android client sends an HTTPS request to `api.example.com`.
-2. DNS tells the client how to reach Cloudflare.
-3. Cloudflare forwards the request to the fixed IP address of your Lightsail
-   server.
-4. nginx receives the encrypted web request and passes it to the Python game
-   server running privately on the same machine.
-5. The Python server checks the SQLite database and sends a response.
-6. Cloudflare returns that response to the Android client.
+1. The Android client sends HTTPS requests to `api.example.com`.
+2. Cloudflare resolves DNS and forwards traffic to your Lightsail static IP.
+3. nginx terminates TLS and proxies to the local Python server on `127.0.0.1`.
+4. The Python server queries SQLite and returns JSON back through nginx and Cloudflare.
 
 ```text
 Android client
@@ -100,12 +78,9 @@ Lightsail fixed IP
 nginx -> Python game server -> SQLite database
 ```
 
-## What happens when a song is downloaded
+## Song download flow
 
-For large files, the game server returns a download URL instead of transferring
-the file itself. The client then downloads from the R2-backed asset host.
-Protected charts use short-lived signed URLs, so unauthenticated visitors cannot
-list or download the private store.
+The game server does not stream large song files itself. It validates the player's session, signs short-lived URLs for protected files, and hands those URLs to the client so R2/Cloudflare does the heavy lifting.
 
 ```text
 Client asks game server for a song
@@ -115,46 +90,30 @@ Game server checks the account and creates download URLs
 Client downloads approved files from assets.example.com / R2
 ```
 
-## Link Play is different
+## Optional Link Play
 
-Normal API requests use HTTPS. Link Play uses direct TCP and UDP connections
-for real-time rooms. Cloudflare's free HTTP proxy does not carry those game
-ports, so `link.example.com` points directly to the Lightsail fixed IP and uses
-the **DNS only** setting.
+Standard single-player 7.3.1 gameplay only needs `api.example.com` and `assets.example.com` over HTTPS. Link Play is optional legacy multiplayer over raw TCP (`10901`) and UDP (`10900`). Because Cloudflare's free HTTP proxy does not pass those ports, `link.example.com` stays **DNS only** and points straight at the Lightsail IP if you decide to run it.
 
-## Identify the failing part before changing anything
+## Narrow down the failing layer first
 
-The same screen can depend on several parts of the system. Use the observed
-boundary to choose the first place to inspect:
+A single broken screen can come from DNS, nginx, Python, R2, or the APK. Check the right boundary before changing files:
 
-| Observation | First check |
+| What you see | Check first |
 | --- | --- |
-| Domain does not resolve | Cloudflare DNS record and nameserver status |
-| Browser reaches nginx but API returns an error | Python service log and server configuration |
-| Login works but another API action fails | The client route used by that exact action |
-| Bundle will not download | Content-bundle API response, CDN URL and manifest/part hashes |
-| Song appears but download icon remains | Server metadata, protected allowlist and R2 objects |
-| Song downloads but crashes at play | Requested AFF/OGG, AKFC loader and logcat |
-| Score saves but rating is wrong | Database chart constant and rating calculation |
+| Domain will not resolve | Cloudflare DNS records and nameserver status |
+| Browser hits nginx, API returns an error | `systemd` logs and `server/config.py` |
+| Login works, another API call fails | The client route patch for that specific API family |
+| Bundle fails to download or loops | `/game/content_bundle` response, R2 URL path, manifest/part hashes |
+| Song shows up, download icon never clears | `song_metadata.json`, Worker allowlist manifest, and R2 objects |
+| Song downloads, crashes on Play | Requested `.aff`/`.ogg`, AKFC loader/key match, and `logcat` |
+| Score saves, Potential looks wrong | `chart` table constant in `arcaea_database.db` and `ptt_v7` math |
 
-Do not use success in one row as proof for another. For example, working DNS
-does not prove the game server is ready, and a successful bundle download does
-not prove its catalogue is safe to load.
+Working DNS does not prove Python is healthy, and a downloaded bundle does not prove its `songlist` or hashes are valid.
 
-## Where the files come from
+## What lives where
 
-GitHub contains the server, Discord bot, build tools and documentation. The
-private resource kit contains files that cannot be stored in the public source
-repository.
+GitHub holds the server code, Discord bot, Android patcher, scripts, and docs. Your private resource kit holds the stock game baseline and commercial/custom assets that do not belong in Git.
 
-You create your own AWS, Cloudflare and Discord credentials during setup. Keep
-them with your player database, logs and signing key on systems you control.
-None of those files belongs in GitHub or a shared resource kit.
-
-## Before continuing
-
-The SQLite database on Lightsail stores player data. Cloudflare connects the
-domain to the server, and R2 stores bundles and song files. Link Play connects
-directly to Lightsail for its TCP and UDP traffic.
+Your AWS, Cloudflare, and Discord credentials, player SQLite databases, logs, and APK/AKFC signing keys stay strictly on machines you control.
 
 Next: [Create the cloud server and connect a domain](02-cloud-domain.md).
