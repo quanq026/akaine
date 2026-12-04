@@ -1369,6 +1369,23 @@ class WhatIfV2AndB50Tests(unittest.IsolatedAsyncioTestCase):
             finally:
                 await bot.close()
 
+    def test_recent_score_cards_prepends_newer_user_play_over_recent30(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, game_db, _ = self._build_pre_9plus_repo(directory)
+            with closing(sqlite3.connect(game_db)) as conn:
+                conn.execute("ALTER TABLE user ADD COLUMN song_id TEXT")
+                conn.execute("ALTER TABLE user ADD COLUMN difficulty INTEGER")
+                conn.execute("ALTER TABLE user ADD COLUMN score INTEGER")
+                conn.execute("ALTER TABLE user ADD COLUMN time_played INTEGER")
+                conn.execute(
+                    "UPDATE user SET song_id = 'off_play_02', difficulty = 2, score = 9801234, time_played = 1795779999000 WHERE user_id = 1"
+                )
+                conn.commit()
+            cards = repo.get_recent_score_cards(1, limit=5)
+            self.assertEqual(cards[0].song_id, "off_play_02")
+            self.assertEqual(cards[0].score, 9_801_234)
+            self.assertEqual(cards[1].song_id, "off_play_01")
+
 
 if __name__ == "__main__":
     unittest.main()
