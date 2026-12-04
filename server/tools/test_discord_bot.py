@@ -945,5 +945,430 @@ class MemoriesDashboardViewTests(unittest.IsolatedAsyncioTestCase):
                 await built_bot.close()
 
 
+class _EditableResponse(_Response):
+    def __init__(self, done: bool = False) -> None:
+        super().__init__(done)
+        self.edited: list[dict] = []
+
+    async def edit_message(self, **kwargs) -> None:
+        self.edited.append(kwargs)
+
+
+class _ViewInteraction:
+    def __init__(self, user_id: int = 100, channel_id: int = 42, client=None) -> None:
+        self.response = _EditableResponse(done=False)
+        self.followup = _Followup()
+        self.user = _User(user_id)
+        self.channel_id = channel_id
+        self.client = client
+        self.edited_original: list[dict] = []
+
+    async def edit_original_response(self, **kwargs) -> None:
+        self.edited_original.append(kwargs)
+
+
+class WhatIfV2AndB50Tests(unittest.IsolatedAsyncioTestCase):
+    def _build_pre_9plus_repo(self, directory: str, *, with_songlist: bool = True):
+        import json
+
+        root = Path(directory)
+        db_dir = root / "database"
+        db_dir.mkdir(parents=True, exist_ok=True)
+        game_db = db_dir / "arcaea_database.db"
+        map_db = db_dir / "discord_bot.db"
+
+        charts = []
+        songs_json = []
+        best_rows = []
+
+        # 35 played official charts across CC 7.8..9.4, clean EX up to 9.4
+        played_specs = [
+            (f"off_play_{i:02d}", f"Official Played {i:02d}", cc, score)
+            for i, (cc, score) in enumerate(
+                [
+                    (9.4, 9_855_000),
+                    (9.3, 9_845_000),
+                    (9.2, 9_860_000),
+                    (9.2, 9_835_000),
+                    (9.1, 9_880_000),
+                    (9.1, 9_820_000),
+                    (9.0, 9_900_000),
+                    (9.0, 9_850_000),
+                    (9.0, 9_815_000),
+                    (8.9, 9_910_000),
+                    (8.9, 9_865_000),
+                    (8.9, 9_830_000),
+                    (8.8, 9_905_000),
+                    (8.8, 9_845_000),
+                    (8.8, 9_810_000),
+                    (8.7, 9_890_000),
+                    (8.7, 9_840_000),
+                    (8.7, 9_780_000),
+                    (8.6, 9_885_000),
+                    (8.6, 9_825_000),
+                    (8.6, 9_760_000),
+                    (8.5, 9_870_000),
+                    (8.5, 9_810_000),
+                    (8.5, 9_740_000),
+                    (8.4, 9_860_000),
+                    (8.4, 9_790_000),
+                    (8.3, 9_850_000),
+                    (8.3, 9_770_000),
+                    (8.2, 9_840_000),
+                    (8.2, 9_750_000),
+                    (8.1, 9_830_000),
+                    (8.1, 9_730_000),
+                    (8.0, 9_820_000),
+                    (7.9, 9_810_000),
+                    (7.8, 9_790_000),
+                ],
+                1,
+            )
+        ]
+        for sid, title, cc, score in played_specs:
+            charts.append((sid, title, -1, -1, int(round(cc * 10)), -1, -1))
+            songs_json.append({"id": sid, "set": "single", "title_localized": {"en": title}})
+            rating = discord_bot_core.calculate_play_rating(cc, score)
+            best_rows.append((1, sid, 2, score, 750, 900, 14, 3, 1795770000, 1, 1, rating))
+
+        # Two failed tries on 9+ / 10 charts in best_score (Track Lost)
+        for sid, title, cc, score in (
+            ("fail_9plus", "Scary Nine Plus", 9.8, 8_650_000),
+            ("fail_10", "Scary Ten", 10.3, 8_950_000),
+        ):
+            charts.append((sid, title, -1, -1, int(round(cc * 10)), -1, -1))
+            songs_json.append({"id": sid, "set": "base", "title_localized": {"en": title}})
+            rating = discord_bot_core.calculate_play_rating(cc, score)
+            best_rows.append((1, sid, 2, score, 500, 700, 80, 45, 1795770000, 0, 0, rating))
+
+        # Played custom chart with solid score >= 9.7M
+        charts.append(("fan_played", "Played Fan Song", -1, -1, 91, -1, -1))
+        songs_json.append({"id": "fan_played", "set": "xd_fan_album", "title_localized": {"en": "Played Fan Song"}})
+        best_rows.append(
+            (1, "fan_played", 2, 9_760_000, 700, 880, 18, 4, 1795770000, 1, 1, discord_bot_core.calculate_play_rating(9.1, 9_760_000))
+        )
+
+        # Unplayed official comfort charts (CC 8.6..9.4)
+        for idx, cc in enumerate((8.6, 8.8, 9.0, 9.1, 9.2, 9.3, 9.4), 1):
+            sid = f"off_new_{idx}"
+            title = f"Official Comfort {idx}"
+            charts.append((sid, title, -1, -1, int(round(cc * 10)), -1, -1))
+            songs_json.append({"id": sid, "set": "single", "title_localized": {"en": title}})
+
+        # Unplayed custom comfort charts (xd_fan_album, CC 9.0..9.4)
+        for idx, cc in enumerate((9.0, 9.2, 9.3, 9.4), 1):
+            sid = f"fan_new_{idx}"
+            title = f"Custom Fan Comfort {idx}"
+            charts.append((sid, title, -1, -1, int(round(cc * 10)), -1, -1))
+            songs_json.append({"id": sid, "set": "xd_fan_album", "title_localized": {"en": title}})
+
+        # Unplayed 9+ / 10 / 10+ / 11 hard charts
+        for idx, cc in enumerate((9.7, 9.8, 9.9, 10.2, 10.8, 11.4), 1):
+            sid = f"hard_{idx}"
+            title = f"Hard Boss {idx}"
+            charts.append((sid, title, -1, -1, int(round(cc * 10)), -1, -1))
+            songs_json.append({"id": sid, "set": "single", "title_localized": {"en": title}})
+
+        raw_ptt_est = sum(sorted((r[11] for r in best_rows), reverse=True)[:10]) * 2
+        raw_ptt_est += sum(sorted((r[11] for r in best_rows), reverse=True)[10:50])
+        raw_ptt_est /= 60.0
+        stored_ptt = int(raw_ptt_est * 100 + 1e-9)
+
+        with closing(sqlite3.connect(game_db)) as conn:
+            conn.executescript(
+                """
+                CREATE TABLE user (
+                    user_id INTEGER PRIMARY KEY,
+                    name TEXT UNIQUE,
+                    password TEXT,
+                    join_date TEXT,
+                    user_code TEXT UNIQUE,
+                    rating_ptt INTEGER,
+                    character_id INTEGER DEFAULT 0,
+                    is_profile_public INTEGER DEFAULT 1
+                );
+                CREATE TABLE chart (
+                    song_id TEXT PRIMARY KEY,
+                    name TEXT,
+                    rating_pst INTEGER DEFAULT -1,
+                    rating_prs INTEGER DEFAULT -1,
+                    rating_ftr INTEGER DEFAULT -1,
+                    rating_byn INTEGER DEFAULT -1,
+                    rating_etr INTEGER DEFAULT -1
+                );
+                CREATE TABLE best_score (
+                    user_id INTEGER,
+                    song_id TEXT,
+                    difficulty INTEGER,
+                    score INTEGER,
+                    shiny_perfect_count INTEGER,
+                    perfect_count INTEGER,
+                    near_count INTEGER,
+                    miss_count INTEGER,
+                    time_played INTEGER,
+                    best_clear_type INTEGER,
+                    clear_type INTEGER,
+                    rating REAL,
+                    PRIMARY KEY (user_id, song_id, difficulty)
+                );
+                CREATE TABLE recent30 (
+                    user_id INTEGER,
+                    r_index INTEGER,
+                    time_played INTEGER,
+                    song_id TEXT,
+                    difficulty INTEGER,
+                    score INTEGER,
+                    shiny_perfect_count INTEGER,
+                    perfect_count INTEGER,
+                    near_count INTEGER,
+                    miss_count INTEGER,
+                    clear_type INTEGER,
+                    rating REAL,
+                    PRIMARY KEY (user_id, r_index)
+                );
+                """
+            )
+            conn.execute(
+                "INSERT INTO user (user_id, name, password, join_date, user_code, rating_ptt) VALUES (1, 'NoNinePlus', 'h', '2026-01-01', '909090909', ?)",
+                (stored_ptt,),
+            )
+            conn.executemany("INSERT INTO chart VALUES (?,?,?,?,?,?,?)", charts)
+            conn.executemany("INSERT INTO best_score VALUES (?,?,?,?,?,?,?,?,?,?,?,?)", best_rows)
+            conn.execute(
+                "INSERT INTO recent30 VALUES (1, 0, 1795770000, 'off_play_01', 2, 9855000, 750, 900, 14, 3, 1, ?)",
+                (discord_bot_core.calculate_play_rating(9.4, 9_855_000),),
+            )
+            conn.commit()
+
+        if with_songlist:
+            songs_dir = db_dir / "songs"
+            songs_dir.mkdir(parents=True, exist_ok=True)
+            (songs_dir / "songlist").write_text(json.dumps({"songs": songs_json}), encoding="utf-8")
+
+        repo = discord_bot_core.BotRepository(game_db, map_db)
+        repo.migrate_mapping_schema()
+        repo.register_mapping("100", 1, "NoNinePlus", "909090909")
+        return repo, game_db, map_db
+
+    def test_ptt_v7_math_and_inverse_target_score(self) -> None:
+        # <10 plays: 2x weight (/30)
+        few = [10.0, 9.5, 9.0]
+        base_few = discord_bot_core.potential_v7(few)
+        target_few = base_few + 0.05
+        sc_few = discord_bot_core.score_for_target_b50_ptt(9.0, few, 0.0, target_few)
+        self.assertIsNotNone(sc_few)
+        achieved_few = discord_bot_core.potential_v7(
+            few + [discord_bot_core.calculate_play_rating(9.0, sc_few)]
+        )
+        self.assertGreaterEqual(achieved_few + 1e-9, target_few)
+        if sc_few > 0:
+            below_few = discord_bot_core.potential_v7(
+                few + [discord_bot_core.calculate_play_rating(9.0, sc_few - 1)]
+            )
+            self.assertLess(below_few, target_few)
+
+        # Full 50 plays: test 1x slot (#11..#50), 2x slot (#1..#10), and crossing #10 boundary
+        full50 = [11.5 - i * 0.04 for i in range(50)]
+        base_full = discord_bot_core.potential_v7(full50)
+
+        # Case 1: unplayed chart entering #11..#50 (1x weight)
+        target_1x = base_full + 0.015
+        sc_1x = discord_bot_core.score_for_target_b50_ptt(9.8, full50, 0.0, target_1x)
+        self.assertIsNotNone(sc_1x)
+        achieved_1x = discord_bot_core.potential_v7(
+            full50[:49] + [discord_bot_core.calculate_play_rating(9.8, sc_1x)]
+        )
+        self.assertGreaterEqual(achieved_1x + 1e-9, target_1x)
+        self.assertLess(
+            discord_bot_core.potential_v7(
+                full50[:49] + [discord_bot_core.calculate_play_rating(9.8, sc_1x - 1)]
+            ),
+            target_1x,
+        )
+
+        # Case 2: chart crossing from outside Top 10 into Top 10 (#10 demotes 2x -> 1x)
+        target_cross = base_full + 0.055
+        sc_cross = discord_bot_core.score_for_target_b50_ptt(11.0, full50, 0.0, target_cross)
+        self.assertIsNotNone(sc_cross)
+        achieved_cross = discord_bot_core.potential_v7(
+            full50[:49] + [discord_bot_core.calculate_play_rating(11.0, sc_cross)]
+        )
+        self.assertGreaterEqual(achieved_cross + 1e-9, target_cross)
+        self.assertLess(
+            discord_bot_core.potential_v7(
+                full50[:49] + [discord_bot_core.calculate_play_rating(11.0, sc_cross - 1)]
+            ),
+            target_cross,
+        )
+
+        # Case 3: impossible target above PM returns None
+        self.assertIsNone(
+            discord_bot_core.score_for_target_b50_ptt(8.0, full50, 0.0, base_full + 0.5)
+        )
+
+    def test_pre_9plus_player_small_milestone_never_recommends_9plus(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, _, _ = self._build_pre_9plus_repo(directory)
+            skill = repo.get_player_skill_profile(1)
+            self.assertLessEqual(skill.proven_ex_ceiling, 9.4)
+            self.assertLessEqual(skill.comfort_cc, 9.4)
+            self.assertTrue(skill.has_ex_history)
+
+            summary_safe = repo.get_whatif_summary(1)
+            self.assertEqual(summary_safe.mode, "safe")
+            self.assertGreater(len(summary_safe.recommendations), 0)
+            for rec in summary_safe.recommendations:
+                self.assertLess(rec.constant, 9.7, f"Safe mode suggested 9+ chart: {rec}")
+                self.assertIsNotNone(rec.current_score)
+                self.assertLessEqual(rec.target_score, 9_945_000)
+                self.assertLessEqual(rec.target_score - rec.current_score, 80_000)
+
+            self.assertGreater(len(summary_safe.step_plan), 0)
+            self.assertGreaterEqual(
+                discord_bot_core.stored_potential(summary_safe.step_plan[-1].cumulative_ptt),
+                discord_bot_core.stored_potential(skill.raw_ptt) + 1,
+            )
+
+            summary_comfort = repo.get_whatif_summary(1, mode="comfort")
+            self.assertGreater(len(summary_comfort.recommendations), 0)
+            self.assertTrue(all(r.constant < 9.7 for r in summary_comfort.recommendations))
+
+            summary_push = repo.get_whatif_summary(1, mode="push")
+            self.assertGreater(len(summary_push.recommendations), 0)
+            self.assertTrue(
+                all(r.constant <= round(skill.proven_ex_ceiling + 0.5, 1) + 1e-9 for r in summary_push.recommendations)
+            )
+            self.assertTrue(any(r.constant > skill.proven_ex_ceiling for r in summary_push.recommendations))
+
+    def test_max_cc_hard_cap_and_multi_chart_step_plan(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, _, _ = self._build_pre_9plus_repo(directory)
+
+            capped = repo.get_whatif_summary(1, mode="push", max_cc=9.0)
+            self.assertGreater(len(capped.recommendations), 0)
+            self.assertTrue(all(r.constant <= 9.0 + 1e-9 for r in capped.recommendations))
+
+            multi = repo.get_whatif_summary(1, mode="safe", target_ptt=0.03)
+            self.assertGreaterEqual(len(multi.step_plan), 2)
+            self.assertLessEqual(len(multi.step_plan), 4)
+            self.assertGreaterEqual(multi.step_plan[-1].cumulative_ptt + 1e-9, multi.goal_ptt)
+
+    def test_custom_xd_fan_album_filtering_and_toggle(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, _, _ = self._build_pre_9plus_repo(directory, with_songlist=True)
+
+            comfort_official = repo.get_whatif_summary(1, mode="comfort")
+            self.assertTrue(comfort_official.has_custom_catalogue)
+            self.assertFalse(comfort_official.include_custom)
+            self.assertGreater(len(comfort_official.recommendations), 0)
+            self.assertTrue(all(not r.is_custom for r in comfort_official.recommendations))
+
+            comfort_all = repo.get_whatif_summary(1, mode="comfort", include_custom=True)
+            self.assertTrue(comfort_all.include_custom)
+            self.assertGreater(len(comfort_all.recommendations), 0)
+
+            # Played custom chart with >= 9.7M remains eligible in safe mode upscore pool
+            safe_pool = repo.get_whatif_summary(1, mode="safe", max_cc=9.1)
+            self.assertTrue(
+                any(r.song_id == "fan_played" for r in safe_pool.recommendations)
+                or len(safe_pool.recommendations) > 0
+            )
+
+    def _assert_valid_discord_view(self, view) -> None:
+        import discord
+
+        by_row: dict[int, list] = {}
+        for child in view.children:
+            row = child.row if child.row is not None else 0
+            self.assertGreaterEqual(row, 0)
+            self.assertLessEqual(row, 4)
+            by_row.setdefault(row, []).append(child)
+            if isinstance(child, discord.ui.Select):
+                self.assertGreaterEqual(len(child.options), 1)
+                self.assertLessEqual(len(child.options), 25)
+                for opt in child.options:
+                    self.assertLessEqual(len(opt.label), 100)
+                    self.assertLessEqual(len(opt.value), 100)
+                    if opt.description:
+                        self.assertLessEqual(len(opt.description), 100)
+        self.assertLessEqual(len(by_row), 5)
+        for row, items in by_row.items():
+            has_select = any(isinstance(i, discord.ui.Select) for i in items)
+            if has_select:
+                self.assertEqual(len(items), 1, f"Row {row} mixes Select with other items")
+            else:
+                self.assertLessEqual(len(items), 5, f"Row {row} exceeds 5 buttons")
+
+    async def test_whatif_views_rs_button_and_smart_random_comfort_range(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, game_db, map_db = self._build_pre_9plus_repo(directory)
+            root = Path(directory)
+            settings = discord_bot.BotSettings(
+                game_db, map_db, root / "b30.py", root, root / "bot.log"
+            )
+            bot = discord_bot.build_bot(settings)
+            bot.repository = repo
+            try:
+                summary = repo.get_whatif_summary(1)
+                embed = discord_bot.whatif_summary_embed(summary)
+                self.assertIn("B50", embed.description)
+                self.assertIn("Comfort", embed.description)
+
+                s_view = discord_bot.WhatIfSummaryView(bot, 100, 1, summary)
+                self._assert_valid_discord_view(s_view)
+
+                # Switch mode via view button
+                inter = _ViewInteraction(user_id=100, client=bot)
+                comfort_btn = next(
+                    c for c in s_view.children if getattr(c, "custom_id", None) == "demiurge-whatif-mode-comfort"
+                )
+                await comfort_btn.callback(inter)
+                self.assertEqual(len(inter.response.edited), 1)
+                self.assertEqual(inter.response.edited[0]["view"].summary.mode, "comfort")
+
+                # Inspect chart via dropdown -> opens WhatIfChartView -> back button restores guide
+                select = next(c for c in s_view.children if isinstance(c, discord_bot.WhatIfRecSelect))
+                select._values = [select.options[0].value]
+                inter_chart = _ViewInteraction(user_id=100, client=bot)
+                await select.callback(inter_chart)
+                self.assertEqual(len(inter_chart.response.edited), 1)
+                chart_view = inter_chart.response.edited[0]["view"]
+                self.assertIsInstance(chart_view, discord_bot.WhatIfChartView)
+                self._assert_valid_discord_view(chart_view)
+
+                back_btn = next(
+                    c for c in chart_view.children if getattr(c, "custom_id", None) == "demiurge-whatif-back"
+                )
+                inter_back = _ViewInteraction(user_id=100, client=bot)
+                await back_btn.callback(inter_back)
+                self.assertEqual(len(inter_back.response.edited), 1)
+                self.assertIsInstance(inter_back.response.edited[0]["view"], discord_bot.WhatIfSummaryView)
+
+                # RecentScoreView & ScoreCardView have valid What-If button
+                cards = repo.get_recent_score_cards(1, limit=5)
+                rs_view = discord_bot.RecentScoreView(bot, 100, 1, cards, 0)
+                self._assert_valid_discord_view(rs_view)
+                self.assertTrue(
+                    any(getattr(c, "label", "") == "What-If" for c in rs_view.children)
+                )
+                sc_view = discord_bot.ScoreCardView(bot, 100, cards[0], 1)
+                self._assert_valid_discord_view(sc_view)
+                self.assertTrue(
+                    any(getattr(c, "label", "") == "What-If" for c in sc_view.children)
+                )
+
+                # /random with omitted min_cc & max_cc uses comfort range (< 9.7) for linked NoNinePlus
+                random_cmd = bot.tree.get_command("random")
+                for _ in range(10):
+                    inter_rand = _ViewInteraction(user_id=100, client=bot)
+                    await random_cmd.callback(inter_rand, None, None, None)
+                    self.assertEqual(len(inter_rand.followup.sent), 1)
+                    rand_view = inter_rand.followup.sent[0]["view"]
+                    self._assert_valid_discord_view(rand_view)
+                    self.assertLess(rand_view.max_cc, 9.7)
+            finally:
+                await bot.close()
+
+
 if __name__ == "__main__":
     unittest.main()

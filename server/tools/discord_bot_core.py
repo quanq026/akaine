@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import hmac
+import json
 import math
 import random
 import re
@@ -10,10 +11,46 @@ import sqlite3
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional
+from typing import Iterable, Optional
 
 
 _SERVER_ROOT = Path(__file__).resolve().parents[1]
+if (_SERVER_ROOT / "core" / "ptt_v7.py").is_file():
+    import sys as _sys
+
+    if str(_SERVER_ROOT) not in _sys.path:
+        _sys.path.insert(0, str(_SERVER_ROOT))
+    from core.ptt_v7 import (
+        BEST_COUNT,
+        TOP_COUNT,
+        TOP_WEIGHT,
+        potential_v7,
+        stored_potential,
+    )
+else:
+    BEST_COUNT = 50
+    TOP_COUNT = 10
+    TOP_WEIGHT = 2
+
+    def potential_v7(
+        ratings: Iterable[float],
+        best_count: int = BEST_COUNT,
+        top_count: int = TOP_COUNT,
+        top_weight: int = TOP_WEIGHT,
+        divisor: Optional[float] = None,
+    ) -> float:
+        if divisor is None:
+            divisor = top_count * top_weight + (best_count - top_count)
+        best = sorted((max(float(r), 0.0) for r in ratings), reverse=True)[:best_count]
+        return (top_weight * sum(best[:top_count]) + sum(best[top_count:])) / divisor
+
+    def stored_potential(value: float) -> int:
+        return int(value * 100 + 1e-9)
+
+
+B50_DIVISOR = float(TOP_COUNT * TOP_WEIGHT + (BEST_COUNT - TOP_COUNT))
+WHATIF_MODES = ("safe", "comfort", "push")
+
 if (_SERVER_ROOT / "core" / "account_provisioning.py").is_file():
     import sys as _sys
 
@@ -160,6 +197,9 @@ class Profile:
     last_difficulty: Optional[int] = None
     last_score: Optional[int] = None
     ticket: Optional[int] = None
+    b50_ptt: float = 0.0
+    top10_avg: float = 0.0
+    b50_floor: float = 0.0
 
 
 @dataclass(frozen=True)
@@ -217,6 +257,8 @@ class ChartInfo:
     top_score: Optional[int] = None
     top_player: Optional[str] = None
     top_difficulty: Optional[int] = None
+    song_set: str = ""
+    is_custom: bool = False
 
 
 @dataclass(frozen=True)
@@ -295,6 +337,7 @@ class TopScoreEntry:
     clear_short: str
     rating: float
     time_played: int
+    b50_rank: Optional[int] = None
 
 
 @dataclass(frozen=True)
@@ -305,6 +348,38 @@ class TopScoresPage:
     page_count: int
     total_entries: int
     b30_avg: float
+    b50_ptt: float = 0.0
+    top10_avg: float = 0.0
+    b50_floor: float = 0.0
+
+
+@dataclass(frozen=True)
+class PlayerSkillProfile:
+    raw_ptt: float
+    displayed_ptt: float
+    next_step_ptt: float
+    raw_needed_next_step: float
+    top10_avg: float
+    top10_floor: float
+    b50_ceiling: float
+    b50_floor: float
+    b50_count: int
+    comfort_cc: float
+    proven_ex_ceiling: float
+    has_ex_history: bool = False
+
+
+@dataclass(frozen=True)
+class WhatIfStep:
+    song_id: str
+    song_title: str
+    difficulty_id: int
+    difficulty: str
+    constant: float
+    current_score: Optional[int]
+    target_score: int
+    ptt_gain: float
+    cumulative_ptt: float
 
 
 @dataclass(frozen=True)
@@ -318,6 +393,12 @@ class WhatIfRecommendation:
     target_score: int
     projected_rating: float
     b30_gain: float
+    b50_gain: float = 0.0
+    just_enough_score: Optional[int] = None
+    reaches_goal: bool = False
+    b50_slot_tag: str = ""
+    reason: str = ""
+    is_custom: bool = False
 
 
 @dataclass(frozen=True)
@@ -330,6 +411,21 @@ class WhatIfSummary:
     b30_floor: float
     b30_count: int
     recommendations: tuple[WhatIfRecommendation, ...]
+    b50_ptt: float = 0.0
+    top10_avg: float = 0.0
+    top10_floor: float = 0.0
+    b50_floor: float = 0.0
+    b50_count: int = 0
+    comfort_cc: float = 8.0
+    proven_ex_ceiling: float = 8.5
+    effective_max_cc: float = 8.5
+    mode: str = "safe"
+    goal_ptt: float = 0.0
+    raw_needed_to_goal: float = 0.0
+    step_plan: tuple[WhatIfStep, ...] = ()
+    include_custom: bool = False
+    has_custom_catalogue: bool = False
+    fallback_used: bool = False
 
 
 @dataclass(frozen=True)
@@ -348,6 +444,16 @@ class WhatIfChartResult:
     simulated_rating: Optional[float]
     simulated_new_b30: Optional[float]
     simulated_b30_delta: Optional[float]
+    b50_ptt: float = 0.0
+    top10_floor: float = 0.0
+    b50_floor: float = 0.0
+    b50_rank: Optional[int] = None
+    score_to_enter_b50: Optional[int] = None
+    score_to_enter_top10: Optional[int] = None
+    next_step_ptt: float = 0.0
+    score_for_next_step: Optional[int] = None
+    simulated_new_b50: Optional[float] = None
+    simulated_b50_delta: Optional[float] = None
 
 
 @dataclass(frozen=True)
@@ -554,6 +660,158 @@ def score_for_target_rating(constant: float, target_rating: float) -> Optional[i
         return min(10_000_000, max(9_800_000, int(math.ceil(needed - 1e-9))))
     needed = 9_500_000.0 + (target_rating - constant) * 300_000.0
     return min(9_799_999, max(0, int(math.ceil(needed - 1e-9))))
+
+
+def score_for_target_b50_ptt(
+    constant: float,
+    others_sorted_desc: Iterable[float],
+    current_rating: float,
+    target_raw_ptt: float,
+) -> Optional[int]:
+    """Exact minimum score on a chart with `constant` to reach `target_raw_ptt` under Arcaea 7.x B50."""
+    if constant <= 0:
+        return None
+    others = sorted((max(float(r), 0.0) for r in others_sorted_desc), reverse=True)[:BEST_COUNT]
+    others49 = others[: BEST_COUNT - 1]
+    cur_r = max(float(current_rating), 0.0)
+    cur_total = potential_v7(others49 + [cur_r] if cur_r > 0 else others)
+    if target_raw_ptt <= cur_total + 1e-12:
+        return score_for_target_rating(constant, cur_r) if cur_r > 0 else 0
+
+    pm_total = potential_v7(others49 + [float(constant) + 2.0])
+    if pm_total + 1e-9 < target_raw_ptt:
+        return None
+
+    if len(others49) < TOP_COUNT:
+        r_needed = (B50_DIVISOR * target_raw_ptt) / TOP_WEIGHT - sum(others49)
+    else:
+        top10_sum = sum(others49[:TOP_COUNT])
+        rest_sum = sum(others49[TOP_COUNT:])
+        r_1x = B50_DIVISOR * target_raw_ptt - TOP_WEIGHT * top10_sum - rest_sum
+        if r_1x <= others49[TOP_COUNT - 1] + 1e-12:
+            r_needed = r_1x
+        else:
+            r_needed = (
+                B50_DIVISOR * target_raw_ptt
+                - TOP_WEIGHT * sum(others49[: TOP_COUNT - 1])
+                - sum(others49[TOP_COUNT - 1 :])
+            ) / TOP_WEIGHT
+
+    r_needed = max(r_needed, cur_r)
+    sc = score_for_target_rating(constant, r_needed)
+    if sc is None:
+        return None
+
+    # Refine by a few score points so floating-point rounding never falls shy or overshoots.
+    for _ in range(8):
+        if sc > 0 and potential_v7(others49 + [calculate_play_rating(constant, sc - 1)]) + 1e-12 >= target_raw_ptt:
+            sc -= 1
+        else:
+            break
+    for _ in range(8):
+        if sc < 10_000_000 and potential_v7(others49 + [calculate_play_rating(constant, sc)]) + 1e-9 < target_raw_ptt:
+            sc += 1
+        else:
+            break
+    if potential_v7(others49 + [calculate_play_rating(constant, sc)]) + 1e-9 < target_raw_ptt:
+        return None
+    return sc
+
+
+def _percentile_sorted(values: list[float], pct: float) -> float:
+    if not values:
+        return 0.0
+    idx = min(len(values) - 1, max(0, int(pct * (len(values) - 1) + 0.5)))
+    return values[idx]
+
+
+def _round_up_1k(score: int, cap: int = 10_000_000) -> int:
+    rounded = ((int(score) + 999) // 1000) * 1000
+    return min(cap, max(int(score), rounded))
+
+
+def _simulate_b50_from_top50(
+    top50: list[tuple[tuple[str, int], float]],
+    chart_key: tuple[str, int],
+    new_rating: float,
+) -> float:
+    cur_r = 0.0
+    others: list[float] = []
+    for k, r in top50:
+        if k == chart_key:
+            cur_r = r
+        else:
+            others.append(r)
+    effective = max(float(new_rating), cur_r)
+    return potential_v7(others[: BEST_COUNT - 1] + [effective])
+
+
+def analyze_player_skill(
+    best_rows: Iterable[dict | sqlite3.Row],
+    charts: dict[str, ChartInfo],
+) -> PlayerSkillProfile:
+    rows = list(best_rows)
+    ratings = [float(r["rating"]) for r in rows if float(r["rating"] or 0.0) > 0.0]
+    raw_ptt = potential_v7(ratings)
+    displayed_int = stored_potential(raw_ptt)
+    displayed_ptt = displayed_int / 100.0
+    next_step_ptt = (displayed_int + 1) / 100.0
+    raw_needed_next_step = max(0.0, next_step_ptt - raw_ptt)
+
+    top50_r = sorted(ratings, reverse=True)[:BEST_COUNT]
+    top10_r = top50_r[:TOP_COUNT]
+    top10_avg = sum(top10_r) / len(top10_r) if top10_r else 0.0
+    top10_floor = top10_r[-1] if len(top10_r) >= TOP_COUNT else 0.0
+    b50_ceiling = top50_r[0] if top50_r else 0.0
+    b50_floor = top50_r[-1] if len(top50_r) >= BEST_COUNT else 0.0
+
+    played: list[tuple[float, int, int]] = []
+    for r in rows:
+        sid = str(r["song_id"])
+        diff_id = int(r["difficulty"])
+        chart = charts.get(sid)
+        if not chart:
+            continue
+        const = chart.constants.get(diff_id)
+        if const is None or const <= 0:
+            continue
+        sc = int(r["score"] or 0)
+        ct = int(r["ct"] if "ct" in r.keys() else 1) if hasattr(r, "keys") else int(r.get("ct", 1))
+        played.append((const, sc, ct))
+
+    ex_ccs = sorted(cc for cc, sc, _ in played if sc >= 9_800_000)
+    aa_ccs = sorted(cc for cc, sc, ct in played if sc >= 9_500_000 and (ct != 0 or sc >= 9_700_000))
+
+    if ex_ccs:
+        comfort_cc = round(_percentile_sorted(ex_ccs, 0.80), 1)
+        proven_ex_ceiling = round(
+            min(ex_ccs[-1], ex_ccs[-2] + 0.4) if len(ex_ccs) >= 3 else ex_ccs[-1], 1
+        )
+        comfort_cc = min(comfort_cc, proven_ex_ceiling)
+    elif aa_ccs:
+        comfort_cc = round(_percentile_sorted(aa_ccs, 0.75), 1)
+        proven_ex_ceiling = round(comfort_cc + 0.2, 1)
+    elif played:
+        comfort_cc = round(max(4.0, min(cc for cc, _, _ in played)), 1)
+        proven_ex_ceiling = round(comfort_cc + 0.5, 1)
+    else:
+        comfort_cc = 7.5
+        proven_ex_ceiling = 8.5
+
+    return PlayerSkillProfile(
+        raw_ptt=raw_ptt,
+        displayed_ptt=displayed_ptt,
+        next_step_ptt=next_step_ptt,
+        raw_needed_next_step=raw_needed_next_step,
+        top10_avg=top10_avg,
+        top10_floor=top10_floor,
+        b50_ceiling=b50_ceiling,
+        b50_floor=b50_floor,
+        b50_count=len(top50_r),
+        comfort_cc=comfort_cc,
+        proven_ex_ceiling=proven_ex_ceiling,
+        has_ex_history=bool(ex_ccs),
+    )
 
 
 def level_bucket(constant: float) -> str:
@@ -1723,6 +1981,36 @@ class BotRepository:
 
         return self.set_memories(discord_id, target.user_id, amount, now_ts=now_ts)
 
+    def _load_songlist_sets(self) -> tuple[dict[str, str], set[str]]:
+        mod_packs: set[str] = {"xd_fan_album"}
+        song_sets: dict[str, str] = {}
+        candidates = (
+            self.game_db_path.parent / "songs" / "songlist",
+            self.game_db_path.parent.parent / "songs" / "songlist",
+        )
+        songlist_path = next((p for p in candidates if p.is_file()), None)
+        if songlist_path is None:
+            return song_sets, mod_packs
+        try:
+            payload = json.loads(songlist_path.read_text(encoding="utf-8"))
+            for item in payload.get("songs", ()):
+                if isinstance(item, dict) and item.get("id"):
+                    song_sets[str(item["id"])] = str(item.get("set") or "")
+        except (OSError, ValueError, TypeError):
+            return song_sets, mod_packs
+        packlist_path = songlist_path.parent / "packlist"
+        if packlist_path.is_file():
+            try:
+                packs_payload = json.loads(packlist_path.read_text(encoding="utf-8"))
+                for pk in packs_payload.get("packs", ()):
+                    if not isinstance(pk, dict) or not pk.get("id"):
+                        continue
+                    if pk.get("section") == "mod" or pk.get("pack_parent") == "xd_fan_album":
+                        mod_packs.add(str(pk["id"]))
+            except (OSError, ValueError, TypeError):
+                pass
+        return song_sets, mod_packs
+
     def _load_charts_unlocked(self, force: bool = False) -> dict[str, ChartInfo]:
         now = time.monotonic()
         if not force and self._chart_cache and (now - self._chart_cache_at) < CHART_CACHE_TTL_SECONDS:
@@ -1745,6 +2033,7 @@ class BotRepository:
         finally:
             connection.close()
 
+        song_sets, mod_packs = self._load_songlist_sets()
         loaded: dict[str, ChartInfo] = {}
         cols = ("rating_pst", "rating_prs", "rating_ftr", "rating_byn", "rating_etr")
         for row in rows:
@@ -1755,7 +2044,14 @@ class BotRepository:
                     constants[diff_id] = round(int(raw) / 10.0, 1)
             sid = str(row["song_id"])
             title = str(row["name"] or sid)
-            loaded[sid] = ChartInfo(song_id=sid, title=title, constants=constants)
+            song_set = song_sets.get(sid, "")
+            loaded[sid] = ChartInfo(
+                song_id=sid,
+                title=title,
+                constants=constants,
+                song_set=song_set,
+                is_custom=(song_set in mod_packs),
+            )
         self._chart_cache = loaded
         self._chart_cache_at = now
         return loaded
@@ -1869,6 +2165,8 @@ class BotRepository:
             top_score=int(top_row["score"]) if top_row else None,
             top_player=str(top_row["name"]) if top_row else None,
             top_difficulty=int(top_row["difficulty"]) if top_row else None,
+            song_set=chart.song_set,
+            is_custom=chart.is_custom,
         )
 
     def get_profile(self, user_id: int) -> Profile:
@@ -1941,16 +2239,24 @@ class BotRepository:
 
             b30_avg = 0.0
             r10_avg = 0.0
+            b50_ptt = 0.0
+            top10_avg = 0.0
+            b50_floor = 0.0
             pm_count = 0
             fr_count = 0
             ex_plus_count = 0
             if has_best:
-                b30_rows = connection.execute(
-                    "SELECT rating FROM best_score WHERE user_id = ? AND rating > 0 ORDER BY rating DESC LIMIT 30",
+                b50_rows = connection.execute(
+                    "SELECT rating FROM best_score WHERE user_id = ? AND rating > 0 ORDER BY rating DESC LIMIT 50",
                     (int(user_id),),
                 ).fetchall()
-                if b30_rows:
-                    b30_avg = sum(float(r["rating"]) for r in b30_rows) / 30.0
+                if b50_rows:
+                    b50_ratings = [float(r["rating"]) for r in b50_rows]
+                    b30_avg = sum(b50_ratings[:30]) / 30.0
+                    b50_ptt = potential_v7(b50_ratings)
+                    top10 = b50_ratings[:TOP_COUNT]
+                    top10_avg = sum(top10) / len(top10) if top10 else 0.0
+                    b50_floor = b50_ratings[-1] if len(b50_ratings) >= BEST_COUNT else 0.0
                 agg = connection.execute(
                     """
                     SELECT
@@ -2002,6 +2308,9 @@ class BotRepository:
             last_difficulty=int(row["last_difficulty"]) if row["last_difficulty"] is not None else None,
             last_score=int(row["last_score"]) if row["last_score"] is not None else None,
             ticket=int(row["ticket"]) if row["ticket"] is not None else None,
+            b50_ptt=b50_ptt,
+            top10_avg=top10_avg,
+            b50_floor=b50_floor,
         )
 
     def _enrich_score_card(
@@ -2112,6 +2421,27 @@ class BotRepository:
             WHERE user_id = ? AND rating > 0
             ORDER BY rating DESC
             LIMIT 30
+            """,
+            (int(user_id),),
+        ).fetchall()
+        return {
+            (str(row["song_id"]), int(row["difficulty"])): idx
+            for idx, row in enumerate(rows, 1)
+        }
+
+    @staticmethod
+    def _load_b50_rank_map(
+        connection: sqlite3.Connection, tables: set[str], user_id: int
+    ) -> dict[tuple[str, int], int]:
+        if "best_score" not in tables:
+            return {}
+        rows = connection.execute(
+            """
+            SELECT song_id, difficulty
+            FROM best_score
+            WHERE user_id = ? AND rating > 0
+            ORDER BY rating DESC
+            LIMIT 50
             """,
             (int(user_id),),
         ).fetchall()
@@ -2507,6 +2837,7 @@ class BotRepository:
                 )
 
             b30_map = self._load_b30_rank_map(connection, tables, user_id)
+            b50_map = self._load_b50_rank_map(connection, tables, user_id)
             rows = connection.execute(
                 """
                 SELECT
@@ -2523,6 +2854,11 @@ class BotRepository:
 
         b30_ratings = [float(r["rating"]) for r in rows[:30]]
         b30_avg = sum(b30_ratings) / 30.0 if b30_ratings else 0.0
+        b50_ratings = [float(r["rating"]) for r in rows[:BEST_COUNT]]
+        b50_ptt = potential_v7(b50_ratings)
+        top10_r = b50_ratings[:TOP_COUNT]
+        top10_avg = sum(top10_r) / len(top10_r) if top10_r else 0.0
+        b50_floor = b50_ratings[-1] if len(b50_ratings) >= BEST_COUNT else 0.0
 
         filtered: list[TopScoreEntry] = []
         for r in rows:
@@ -2548,6 +2884,7 @@ class BotRepository:
                     clear_short=clear_type_short(r["ct"] or 0),
                     rating=float(r["rating"] or 0.0),
                     time_played=normalize_timestamp_seconds(r["time_played"]),
+                    b50_rank=b50_map.get((sid, diff_id)),
                 )
             )
 
@@ -2562,9 +2899,108 @@ class BotRepository:
             page_count=page_count,
             total_entries=total_entries,
             b30_avg=b30_avg,
+            b50_ptt=b50_ptt,
+            top10_avg=top10_avg,
+            b50_floor=b50_floor,
         )
 
-    def get_whatif_summary(self, user_id: int) -> WhatIfSummary:
+    @staticmethod
+    def _fetch_best_rows_for_skill(
+        connection: sqlite3.Connection, tables: set[str], user_id: int
+    ) -> list[sqlite3.Row]:
+        if "best_score" not in tables:
+            return []
+        cols = {row[1] for row in connection.execute("PRAGMA table_info(best_score)").fetchall()}
+        if "best_clear_type" in cols and "clear_type" in cols:
+            ct_expr = "COALESCE(best_clear_type, clear_type)"
+        elif "clear_type" in cols:
+            ct_expr = "COALESCE(clear_type, 1)"
+        else:
+            ct_expr = "1"
+        near_expr = "COALESCE(near_count, 0)" if "near_count" in cols else "0"
+        miss_expr = "COALESCE(miss_count, 0)" if "miss_count" in cols else "0"
+        return connection.execute(
+            f"""
+            SELECT
+                song_id, difficulty, score, rating,
+                {ct_expr} AS ct,
+                {near_expr} AS near_count,
+                {miss_expr} AS miss_count
+            FROM best_score
+            WHERE user_id = ? AND rating > 0
+            ORDER BY rating DESC, score DESC
+            """,
+            (int(user_id),),
+        ).fetchall()
+
+    def get_player_skill_profile(self, user_id: int) -> PlayerSkillProfile:
+        charts = self._load_charts_unlocked()
+        connection = self._connect(self.game_db_path)
+        try:
+            tables = self._existing_tables(connection)
+            user_row = connection.execute(
+                "SELECT user_id FROM user WHERE user_id = ?", (int(user_id),)
+            ).fetchone()
+            if user_row is None:
+                raise AccountNotFound("Account no longer exists.")
+            best_rows = self._fetch_best_rows_for_skill(connection, tables, user_id)
+        finally:
+            connection.close()
+        return analyze_player_skill(best_rows, charts)
+
+    @staticmethod
+    def _realistic_score_cap(
+        const: float,
+        cur_score: Optional[int],
+        skill: PlayerSkillProfile,
+        played_cc_scores: list[tuple[float, int]],
+    ) -> int:
+        near_scores = sorted(sc for cc, sc in played_cc_scores if cc >= const - 0.3)
+        if near_scores:
+            personal_base = int(_percentile_sorted([float(s) for s in near_scores], 0.80))
+        elif const <= skill.comfort_cc - 0.5:
+            personal_base = 9_930_000
+        elif const <= skill.comfort_cc:
+            personal_base = 9_900_000
+        elif const <= skill.proven_ex_ceiling:
+            personal_base = 9_860_000
+        else:
+            personal_base = 9_820_000
+
+        if cur_score is not None:
+            if cur_score < 9_700_000:
+                max_delta = 120_000
+            elif cur_score < 9_800_000:
+                max_delta = 75_000
+            elif cur_score < 9_900_000:
+                max_delta = 60_000
+            else:
+                max_delta = 35_000
+            soft_cap = max(cur_score + 20_000, personal_base + 30_000)
+            cap = min(9_980_000, cur_score + max_delta, soft_cap)
+            cap = min(9_980_000, max(cur_score + 5_000, cap))
+            return min(9_980_000, max(cur_score + 5_000, (cap // 1000) * 1000))
+        base_unplayed = min(9_930_000, max(9_800_000, personal_base))
+        return min(9_930_000, max(9_800_000, (base_unplayed // 1000) * 1000))
+
+    def get_whatif_summary(
+        self,
+        user_id: int,
+        *,
+        mode: str = "safe",
+        max_cc: Optional[float] = None,
+        target_ptt: Optional[float] = None,
+        difficulty: Optional[int] = None,
+        include_custom: Optional[bool] = None,
+    ) -> WhatIfSummary:
+        mode_clean = str(mode or "safe").strip().lower()
+        if mode_clean not in WHATIF_MODES:
+            raise ValidationError("Mode must be `safe`, `comfort`, or `push`.")
+        if max_cc is not None and not (1.0 <= float(max_cc) <= 15.0):
+            raise ValidationError("`max_cc` must be between 1.0 and 15.0.")
+        if difficulty is not None and int(difficulty) not in DIFFICULTY_NAMES:
+            raise ValidationError("Invalid difficulty.")
+
         charts = self._load_charts_unlocked()
         connection = self._connect(self.game_db_path)
         try:
@@ -2580,86 +3016,283 @@ class BotRepository:
             username = str(user_row["name"])
             ptt = format_ptt(-1 if int(user_row["is_hide_rating"]) == 1 else user_row["rating_ptt"])
 
-            best_rows = (
-                connection.execute(
-                    "SELECT song_id, difficulty, score, rating FROM best_score WHERE user_id = ? AND rating > 0 ORDER BY rating DESC",
-                    (int(user_id),),
-                ).fetchall()
-                if "best_score" in tables
-                else []
-            )
-            r10_rows = (
-                connection.execute(
-                    "SELECT rating FROM recent30 WHERE user_id = ? AND rating > 0 ORDER BY rating DESC LIMIT 10",
-                    (int(user_id),),
-                ).fetchall()
-                if "recent30" in tables
-                else []
-            )
+            best_rows = self._fetch_best_rows_for_skill(connection, tables, user_id)
         finally:
             connection.close()
+
+        skill = analyze_player_skill(best_rows, charts)
+
+        if target_ptt is None:
+            goal_ptt = skill.next_step_ptt
+            goal_raw_ptt = skill.next_step_ptt
+        else:
+            val = float(target_ptt)
+            if val <= 0:
+                raise ValidationError("`target_ptt` must be greater than 0.")
+            if val <= 1.0 and skill.displayed_ptt >= 1.5:
+                goal_ptt = round(skill.raw_ptt + val, 4)
+                goal_raw_ptt = goal_ptt
+            else:
+                if val <= skill.displayed_ptt + 1e-9:
+                    raise ValidationError(
+                        f"Target PTT (`{val:.2f}`) must be higher than your current PTT (`{skill.displayed_ptt:.2f}`)."
+                    )
+                goal_ptt = round(val, 2)
+                goal_raw_ptt = val
+        raw_needed_to_goal = max(0.0, goal_raw_ptt - skill.raw_ptt)
 
         top30 = best_rows[:30]
         b30_sum = sum(float(r["rating"]) for r in top30)
         b30_avg = b30_sum / 30.0 if top30 else 0.0
         b30_ceiling = float(top30[0]["rating"]) if top30 else 0.0
         b30_floor = float(top30[-1]["rating"]) if len(top30) >= 30 else 0.0
-        r10_avg = sum(float(r["rating"]) for r in r10_rows) / len(r10_rows) if r10_rows else 0.0
+        r10_avg = 0.0
 
-        pb_by_chart: dict[tuple[str, int], tuple[int, float]] = {
-            (str(r["song_id"]), int(r["difficulty"])): (int(r["score"]), float(r["rating"]))
-            for r in best_rows
-        }
+        top50_rows = best_rows[:BEST_COUNT]
+        top50_items: list[tuple[tuple[str, int], float]] = [
+            ((str(r["song_id"]), int(r["difficulty"])), float(r["rating"])) for r in top50_rows
+        ]
+        b50_rank_by_key = {k: idx for idx, (k, _) in enumerate(top50_items, 1)}
         in_top30: dict[tuple[str, int], float] = {
-            (str(r["song_id"]), int(r["difficulty"])): float(r["rating"])
-            for r in top30
+            (str(r["song_id"]), int(r["difficulty"])): float(r["rating"]) for r in top30
         }
 
-        candidates: list[tuple[float, WhatIfRecommendation]] = []
-        ref_level = max(7.0, b30_floor if len(top30) >= 30 else (b30_ceiling - 0.5 if top30 else 8.5))
-        for chart in charts.values():
-            for diff_id, const in chart.constants.items():
-                if const + 1.5 < b30_floor:
-                    continue
-                if const > ref_level + 1.6 and (chart.song_id, diff_id) not in pb_by_chart:
-                    continue
-                cur = pb_by_chart.get((chart.song_id, diff_id))
-                cur_score = cur[0] if cur else None
-                if cur_score is not None and cur_score >= 9_960_000:
-                    continue
-                if cur_score is None or cur_score < 9_800_000:
-                    target_score = 9_850_000 if const >= ref_level - 0.2 else 9_920_000
-                elif cur_score < 9_900_000:
-                    target_score = 9_920_000
-                else:
-                    target_score = min(9_980_000, max(cur_score + 30_000, 9_960_000))
-                proj_r = calculate_play_rating(const, target_score)
-                baseline = in_top30.get((chart.song_id, diff_id), b30_floor)
-                gain_rating = proj_r - baseline
-                if gain_rating <= 0.02:
-                    continue
-                b30_gain = gain_rating / 30.0
-                closeness = abs(const - ref_level)
-                priority = b30_gain * 100.0 - closeness * 0.4 + (0.6 if cur_score else 0.0)
-                candidates.append(
-                    (
-                        priority,
-                        WhatIfRecommendation(
-                            song_id=chart.song_id,
-                            song_title=chart.title,
-                            difficulty_id=diff_id,
-                            difficulty=difficulty_name(diff_id),
-                            constant=const,
-                            current_score=cur_score,
-                            target_score=target_score,
-                            projected_rating=proj_r,
-                            b30_gain=b30_gain,
-                        ),
-                    )
-                )
+        pb_by_chart: dict[tuple[str, int], tuple[int, float, int, int, int]] = {}
+        played_cc_scores: list[tuple[float, int]] = []
+        for r in best_rows:
+            key = (str(r["song_id"]), int(r["difficulty"]))
+            sc = int(r["score"] or 0)
+            rt = float(r["rating"] or 0.0)
+            pb_by_chart[key] = (sc, rt, int(r["near_count"] or 0), int(r["miss_count"] or 0), int(r["ct"] or 0))
+            ch = charts.get(key[0])
+            if ch and key[1] in ch.constants and sc >= 9_400_000:
+                played_cc_scores.append((ch.constants[key[1]], sc))
 
-        candidates.sort(key=lambda item: item[0], reverse=True)
-        recs = tuple(item[1] for item in candidates[:5])
+        default_max_cc = (
+            skill.proven_ex_ceiling
+            if mode_clean in ("safe", "comfort")
+            else round(skill.proven_ex_ceiling + 0.5, 1)
+        )
+        effective_max_cc = round(float(max_cc), 1) if max_cc is not None else default_max_cc
+        min_comfort_cc = max(1.0, round(min(effective_max_cc - 1.2, skill.comfort_cc - 1.0), 1))
+
+        has_custom_catalogue = any(c.is_custom for c in charts.values())
+        has_official = any(not c.is_custom for c in charts.values())
+        allow_unplayed_custom = bool(include_custom) if include_custom is not None else (not has_official)
+
+        def _collect_candidates(
+            cand_mode: str,
+        ) -> list[tuple[float, int, float, float, WhatIfRecommendation]]:
+            found: list[tuple[float, int, float, float, WhatIfRecommendation]] = []
+            for chart in charts.values():
+                for diff_id, const in chart.constants.items():
+                    if difficulty is not None and diff_id != int(difficulty):
+                        continue
+                    if const > effective_max_cc + 1e-9:
+                        continue
+                    key = (chart.song_id, diff_id)
+                    pb = pb_by_chart.get(key)
+                    cur_score = pb[0] if pb else None
+                    cur_rating = pb[1] if pb else 0.0
+                    near_cnt = pb[2] if pb else 0
+                    miss_cnt = pb[3] if pb else 0
+
+                    if cand_mode == "safe":
+                        if cur_score is None or cur_score < 9_400_000 or cur_score >= 9_975_000:
+                            continue
+                        if chart.is_custom and include_custom is False:
+                            continue
+                    elif cand_mode == "comfort":
+                        if const < min_comfort_cc - 1e-9:
+                            continue
+                        if cur_score is not None and cur_score >= 9_850_000:
+                            continue
+                        if chart.is_custom and not allow_unplayed_custom:
+                            continue
+                    else:  # push
+                        push_floor = max(1.0, min(effective_max_cc - 0.6, skill.comfort_cc))
+                        if const < push_floor - 1e-9:
+                            continue
+                        if cur_score is not None and cur_score >= 9_940_000:
+                            continue
+                        if chart.is_custom and not allow_unplayed_custom:
+                            continue
+
+                    cap = self._realistic_score_cap(const, cur_score, skill, played_cc_scores)
+                    others_r = [r for k, r in top50_items if k != key]
+                    just_enough = score_for_target_b50_ptt(const, others_r, cur_rating, goal_raw_ptt)
+                    if just_enough is not None and just_enough <= cap:
+                        if cur_score is not None:
+                            base_target = max(just_enough, cur_score + 5_000)
+                        else:
+                            floor_unplayed = 9_780_000 if const <= skill.comfort_cc else 9_720_000
+                            base_target = max(just_enough, floor_unplayed)
+                        target_score = min(cap, max(just_enough, _round_up_1k(base_target, cap=cap)))
+                    else:
+                        target_score = cap
+
+                    proj_r = calculate_play_rating(const, target_score)
+                    new_b50 = _simulate_b50_from_top50(top50_items, key, proj_r)
+                    b50_gain = new_b50 - skill.raw_ptt
+                    if b50_gain < 0.0004:
+                        continue
+
+                    baseline30 = in_top30.get(key, b30_floor)
+                    b30_gain = max(0.0, proj_r - baseline30) / 30.0
+                    reaches_goal = new_b50 + 1e-9 >= goal_raw_ptt
+
+                    if len(top50_items) < TOP_COUNT or proj_r > skill.top10_floor + 1e-9:
+                        slot_tag = "Top 10 (x2)"
+                    elif key in b50_rank_by_key:
+                        slot_tag = f"B50 #{b50_rank_by_key[key]}"
+                    else:
+                        slot_tag = "Enter B50"
+
+                    if cur_score is not None:
+                        delta_k = max(1, (target_score - cur_score + 500) // 1000)
+                        fl_hint = f" · {near_cnt}F/{miss_cnt}L" if (near_cnt or miss_cnt) else ""
+                        goal_hint = " · Hits goal" if reaches_goal else ""
+                        reason = f"Upscore +{delta_k}k{fl_hint}{goal_hint}"
+                    else:
+                        tier_hint = "Push +CC" if const > skill.proven_ex_ceiling + 1e-9 else "Comfort CC"
+                        goal_hint = " · Hits goal" if reaches_goal else ""
+                        reason = f"New · {tier_hint}{goal_hint}"
+
+                    comfort_diff = skill.comfort_cc - const
+                    comfort_term = (
+                        3.0 * min(0.8, comfort_diff) if comfort_diff >= 0 else -6.0 * (-comfort_diff)
+                    )
+                    score_ease = (9_950_000 - target_score) / 50_000.0
+                    delta_term = (
+                        (-(target_score - cur_score) / 40_000.0 + 4.0 + 0.4 * min(5, miss_cnt))
+                        if cur_score is not None
+                        else 0.0
+                    )
+                    gain_term = min(0.03, b50_gain) * 400.0
+                    goal_bonus = 25.0 if reaches_goal else 0.0
+                    push_bonus = (
+                        10.0
+                        if (cand_mode == "push" and const > skill.proven_ex_ceiling + 1e-9)
+                        else 0.0
+                    )
+                    priority = (
+                        goal_bonus
+                        + comfort_term
+                        + score_ease
+                        + delta_term
+                        + gain_term
+                        + push_bonus
+                    )
+                    rec = WhatIfRecommendation(
+                        song_id=chart.song_id,
+                        song_title=chart.title,
+                        difficulty_id=diff_id,
+                        difficulty=difficulty_name(diff_id),
+                        constant=const,
+                        current_score=cur_score,
+                        target_score=target_score,
+                        projected_rating=proj_r,
+                        b30_gain=b30_gain,
+                        b50_gain=b50_gain,
+                        just_enough_score=just_enough,
+                        reaches_goal=reaches_goal,
+                        b50_slot_tag=slot_tag,
+                        reason=reason,
+                        is_custom=chart.is_custom,
+                    )
+                    found.append((priority, cap, comfort_term, score_ease, rec))
+            found.sort(key=lambda item: (item[0], item[4].b50_gain, -item[4].constant), reverse=True)
+            return found
+
+        primary_pool = _collect_candidates(mode_clean)
+        fallback_used = False
+        if mode_clean == "safe" and len(primary_pool) < 3:
+            backfill = _collect_candidates("comfort")
+            seen_keys = {(item[4].song_id, item[4].difficulty_id) for item in primary_pool}
+            for item in backfill:
+                if (item[4].song_id, item[4].difficulty_id) not in seen_keys:
+                    primary_pool.append(item)
+                    fallback_used = True
+
+        deduped: list[tuple[float, int, float, float, WhatIfRecommendation]] = []
+        seen_songs: set[str] = set()
+        for item in primary_pool:
+            if item[4].song_id in seen_songs:
+                continue
+            seen_songs.add(item[4].song_id)
+            deduped.append(item)
+
+        recs = tuple(item[4] for item in deduped[:5])
+
+        # Build greedy multi-chart step plan (1-4 comfortable charts) reaching goal_raw_ptt.
+        steps: list[WhatIfStep] = []
+        working_top50: list[tuple[tuple[str, int], float]] = list(top50_items)
+        working_ptt = skill.raw_ptt
+        used_songs: set[str] = set()
+        plan_pool = deduped[:20]
+
+        while len(steps) < 4 and working_ptt + 1e-9 < goal_raw_ptt:
+            best_finish: Optional[tuple[float, WhatIfStep, list[tuple[tuple[str, int], float]]]] = None
+            best_progress: Optional[tuple[float, WhatIfStep, list[tuple[tuple[str, int], float]]]] = None
+
+            for priority, cap, comfort_term, score_ease, rec in plan_pool:
+                if rec.song_id in used_songs:
+                    continue
+                key = (rec.song_id, rec.difficulty_id)
+                cur_r = pb_by_chart[key][1] if key in pb_by_chart else 0.0
+                others_w = [r for k, r in working_top50 if k != key]
+                je_w = score_for_target_b50_ptt(rec.constant, others_w, cur_r, goal_raw_ptt)
+                if je_w is not None and je_w <= cap:
+                    if rec.current_score is not None:
+                        base_t = max(je_w, rec.current_score + 5_000)
+                    else:
+                        floor_u = 9_780_000 if rec.constant <= skill.comfort_cc else 9_720_000
+                        base_t = max(je_w, floor_u)
+                    step_target = min(cap, max(je_w, _round_up_1k(base_t, cap=cap)))
+                    finishes = True
+                else:
+                    step_target = cap
+                    finishes = False
+
+                step_r = calculate_play_rating(rec.constant, step_target)
+                next_ptt = _simulate_b50_from_top50(working_top50, key, step_r)
+                step_gain = next_ptt - working_ptt
+                if step_gain < 0.0003:
+                    continue
+
+                updated_entries = [(k, r) for k, r in working_top50 if k != key]
+                updated_entries.append((key, max(step_r, cur_r)))
+                updated_entries.sort(key=lambda pair: pair[1], reverse=True)
+                updated_entries = updated_entries[:BEST_COUNT]
+
+                step_obj = WhatIfStep(
+                    song_id=rec.song_id,
+                    song_title=rec.song_title,
+                    difficulty_id=rec.difficulty_id,
+                    difficulty=rec.difficulty,
+                    constant=rec.constant,
+                    current_score=rec.current_score,
+                    target_score=step_target,
+                    ptt_gain=step_gain,
+                    cumulative_ptt=next_ptt,
+                )
+                if finishes:
+                    finish_score = priority
+                    if best_finish is None or finish_score > best_finish[0]:
+                        best_finish = (finish_score, step_obj, updated_entries)
+                else:
+                    progress_score = step_gain * 800.0 + comfort_term + score_ease
+                    if best_progress is None or progress_score > best_progress[0]:
+                        best_progress = (progress_score, step_obj, updated_entries)
+
+            chosen = best_finish or best_progress
+            if chosen is None:
+                break
+            _, step_obj, working_top50 = chosen
+            steps.append(step_obj)
+            used_songs.add(step_obj.song_id)
+            working_ptt = step_obj.cumulative_ptt
+
         return WhatIfSummary(
             username=username,
             ptt=ptt,
@@ -2669,6 +3302,21 @@ class BotRepository:
             b30_floor=b30_floor,
             b30_count=len(top30),
             recommendations=recs,
+            b50_ptt=skill.raw_ptt,
+            top10_avg=skill.top10_avg,
+            top10_floor=skill.top10_floor,
+            b50_floor=skill.b50_floor,
+            b50_count=skill.b50_count,
+            comfort_cc=skill.comfort_cc,
+            proven_ex_ceiling=skill.proven_ex_ceiling,
+            effective_max_cc=effective_max_cc,
+            mode=mode_clean,
+            goal_ptt=goal_ptt,
+            raw_needed_to_goal=raw_needed_to_goal,
+            step_plan=tuple(steps),
+            include_custom=allow_unplayed_custom,
+            has_custom_catalogue=has_custom_catalogue,
+            fallback_used=fallback_used,
         )
 
     def simulate_whatif_chart(
@@ -2694,9 +3342,9 @@ class BotRepository:
                 raise AccountNotFound("Account no longer exists.")
             username = str(user_row["name"])
 
-            top30 = (
+            top50_rows = (
                 connection.execute(
-                    "SELECT song_id, difficulty, score, rating FROM best_score WHERE user_id = ? AND rating > 0 ORDER BY rating DESC LIMIT 30",
+                    "SELECT song_id, difficulty, score, rating FROM best_score WHERE user_id = ? AND rating > 0 ORDER BY rating DESC, score DESC LIMIT 50",
                     (int(user_id),),
                 ).fetchall()
                 if "best_score" in tables
@@ -2713,34 +3361,62 @@ class BotRepository:
         finally:
             connection.close()
 
+        top30 = top50_rows[:30]
         b30_sum = sum(float(r["rating"]) for r in top30)
         b30_avg = b30_sum / 30.0 if top30 else 0.0
         b30_floor = float(top30[-1]["rating"]) if len(top30) >= 30 else 0.0
 
+        top50_items = [((str(r["song_id"]), int(r["difficulty"])), float(r["rating"])) for r in top50_rows]
+        top50_ratings = [r for _, r in top50_items]
+        b50_ptt = potential_v7(top50_ratings)
+        top10_floor = top50_ratings[TOP_COUNT - 1] if len(top50_ratings) >= TOP_COUNT else 0.0
+        b50_floor = top50_ratings[-1] if len(top50_ratings) >= BEST_COUNT else 0.0
+        next_step_ptt = (stored_potential(b50_ptt) + 1) / 100.0
+
+        chart_key = (chart.song_id, diff_id)
         current_pb = int(pb_row["score"]) if pb_row is not None else None
         current_rating = float(pb_row["rating"]) if pb_row is not None else 0.0
+
         in_top30_rating = next(
             (float(r["rating"]) for r in top30 if str(r["song_id"]) == chart.song_id and int(r["difficulty"]) == diff_id),
             None,
         )
-        baseline = in_top30_rating if in_top30_rating is not None else b30_floor
+        baseline30 = in_top30_rating if in_top30_rating is not None else b30_floor
 
-        score_enter = score_for_target_rating(constant, b30_floor) if b30_floor > 0 else 9_000_000
-        milestones = tuple(
-            (label, score_for_target_rating(constant, baseline + delta * 30.0))
-            for label, delta in (("+0.01", 0.01), ("+0.02", 0.02), ("+0.05", 0.05))
+        b50_rank = next(
+            (idx for idx, (k, _) in enumerate(top50_items, 1) if k == chart_key),
+            None,
+        )
+        others_r = [r for k, r in top50_items if k != chart_key]
+
+        score_enter_b30 = score_for_target_rating(constant, b30_floor) if b30_floor > 0 else 9_000_000
+        score_enter_b50 = score_for_target_rating(constant, b50_floor) if b50_floor > 0 else 9_000_000
+        score_enter_top10 = (
+            score_for_target_rating(constant, top10_floor) if top10_floor > 0 else 9_000_000
+        )
+        score_next_step = score_for_target_b50_ptt(constant, others_r, current_rating, next_step_ptt)
+
+        milestones = (
+            (f"Next badge ({next_step_ptt:.2f})", score_next_step),
+            ("+0.01 PTT", score_for_target_b50_ptt(constant, others_r, current_rating, b50_ptt + 0.01)),
+            ("+0.02 PTT", score_for_target_b50_ptt(constant, others_r, current_rating, b50_ptt + 0.02)),
+            ("+0.05 PTT", score_for_target_b50_ptt(constant, others_r, current_rating, b50_ptt + 0.05)),
         )
 
         sim_rating: Optional[float] = None
         sim_new_b30: Optional[float] = None
-        sim_delta: Optional[float] = None
+        sim_delta30: Optional[float] = None
+        sim_new_b50: Optional[float] = None
+        sim_delta50: Optional[float] = None
         if target_score is not None:
             sim_rating = calculate_play_rating(constant, int(target_score))
-            if sim_rating > baseline:
-                sim_new_b30 = (b30_sum - baseline + sim_rating) / 30.0
+            if sim_rating > baseline30:
+                sim_new_b30 = (b30_sum - baseline30 + sim_rating) / 30.0
             else:
                 sim_new_b30 = b30_avg
-            sim_delta = sim_new_b30 - b30_avg
+            sim_delta30 = sim_new_b30 - b30_avg
+            sim_new_b50 = _simulate_b50_from_top50(top50_items, chart_key, sim_rating)
+            sim_delta50 = sim_new_b50 - b50_ptt
 
         return WhatIfChartResult(
             username=username,
@@ -2751,12 +3427,22 @@ class BotRepository:
             b30_floor=b30_floor,
             current_pb=current_pb,
             current_rating=current_rating,
-            score_to_enter_b30=score_enter,
+            score_to_enter_b30=score_enter_b30,
             milestones=milestones,
             simulated_score=int(target_score) if target_score is not None else None,
             simulated_rating=sim_rating,
             simulated_new_b30=sim_new_b30,
-            simulated_b30_delta=sim_delta,
+            simulated_b30_delta=sim_delta30,
+            b50_ptt=b50_ptt,
+            top10_floor=top10_floor,
+            b50_floor=b50_floor,
+            b50_rank=b50_rank,
+            score_to_enter_b50=score_enter_b50,
+            score_to_enter_top10=score_enter_top10,
+            next_step_ptt=next_step_ptt,
+            score_for_next_step=score_next_step,
+            simulated_new_b50=sim_new_b50,
+            simulated_b50_delta=sim_delta50,
         )
 
     def get_progress_summary(
@@ -2855,6 +3541,7 @@ class BotRepository:
         min_cc: float = 8.0,
         max_cc: float = 11.5,
         difficulty: Optional[int] = None,
+        include_custom: bool = True,
     ) -> tuple[ChartInfo, int, float]:
         lo = float(min_cc)
         hi = float(max_cc)
@@ -2863,6 +3550,8 @@ class BotRepository:
         charts = self._load_charts_unlocked()
         pool: list[tuple[ChartInfo, int, float]] = []
         for chart in charts.values():
+            if not include_custom and chart.is_custom:
+                continue
             for diff_id, const in chart.constants.items():
                 if difficulty is not None and diff_id != int(difficulty):
                     continue
