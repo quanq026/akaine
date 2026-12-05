@@ -1439,7 +1439,7 @@ class WhatIfSummaryView(OwnerView):
         lower = max(1.0, round(self.summary.effective_max_cc - 0.3, 1))
         await self._reload(interaction, max_cc=lower)
 
-    @discord.ui.button(label="Auto CC", emoji="↺", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-cap-reset", row=2)
+    @discord.ui.button(label="Auto CC", emoji="🔄", style=discord.ButtonStyle.secondary, custom_id="demiurge-whatif-cap-reset", row=2)
     async def cap_reset_btn(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
         await self._reload(interaction, max_cc=None)
 

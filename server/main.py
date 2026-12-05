@@ -176,7 +176,7 @@ def validate_runtime_config():
         'PASSWORD': Config.PASSWORD,
         'SECRET_KEY': Config.SECRET_KEY,
     }
-    if Config.LINKPLAY_HOST and Config.SET_LINKPLAY_SERVER_AS_SUB_PROCESS:
+    if Config.LINKPLAY_HOST:
         required.update({
             'LINKPLAY_AUTHENTICATION': Config.LINKPLAY_AUTHENTICATION,
             'LINKPLAY_TCP_SECRET_KEY': Config.LINKPLAY_TCP_SECRET_KEY,
@@ -204,10 +204,29 @@ def validate_runtime_config():
 
         if (Config.HOST not in ('127.0.0.1', '::1')
                 or Config.ALLOW_APPVERSION != ['7.3.1']
-                or Config.SET_LINKPLAY_SERVER_AS_SUB_PROCESS or Config.LINKPLAY_HOST
+                or Config.SET_LINKPLAY_SERVER_AS_SUB_PROCESS
                 or Config.INSECURE_LOCAL_OAUTH_COMPAT_ENABLED
                 or Config.ALLOW_SCORE_WITH_NO_SONG or not Config.DOWNLOAD_FORBID_WHEN_NO_ITEM):
             raise RuntimeError('The 7.3.1 profile requires the standalone server policy')
+        if Config.LINKPLAY_HOST:
+            display_host = getattr(Config, 'LINKPLAY_DISPLAY_HOST', '')
+            try:
+                udp_port = int(Config.LINKPLAY_UDP_PORT)
+                tcp_port = int(Config.LINKPLAY_TCP_PORT)
+            except (TypeError, ValueError) as exc:
+                raise RuntimeError(
+                    'The 7.3.1 Link Play configuration requires isolated loopback TCP, strong secrets, and an explicit display host'
+                ) from exc
+            if (Config.LINKPLAY_HOST not in ('127.0.0.1', '::1')
+                    or not isinstance(display_host, str) or not display_host
+                    or any(c.isspace() for c in display_host)
+                    or len(str(Config.LINKPLAY_AUTHENTICATION)) < 32
+                    or len(str(Config.LINKPLAY_TCP_SECRET_KEY)) < 32
+                    or not (1024 <= udp_port <= 65535)
+                    or not (1024 <= tcp_port <= 65535)):
+                raise RuntimeError(
+                    'The 7.3.1 Link Play configuration requires isolated loopback TCP, strong secrets, and an explicit display host'
+                )
         registry_path = getattr(Config, 'BUNDLE_REGISTRY_PATH', '')
         if registry_path:
             from core.bundle_matrix import validate_registry_file

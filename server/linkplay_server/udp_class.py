@@ -1,8 +1,13 @@
-import logging
-from time import time
-from random import randint
+from __future__ import annotations
 
-from .config import Config
+import logging
+import secrets
+from time import time
+
+try:
+    from .config import Config
+except ModuleNotFoundError:
+    from .defaults import Config
 
 
 def b(value, length=1):
@@ -11,6 +16,18 @@ def b(value, length=1):
 
 def bi(value):
     return int.from_bytes(value, byteorder='little')
+
+
+def normalize_song_unlock(data: bytes) -> bytes:
+    length = Config.LINK_PLAY_UNLOCK_LENGTH
+    if not isinstance(data, (bytes, bytearray)):
+        return b'\x00' * length
+    raw = bytes(data)
+    if len(raw) == length:
+        return raw
+    if len(raw) > length:
+        return raw[:length]
+    return raw + b'\x00' * (length - len(raw))
 
 
 class Score:
@@ -24,7 +41,7 @@ class Score:
         self.best_score_flag = 0  # personal best
         self.best_player_flag = 0  # high score
 
-        # 5.10 新增
+        # 5.10+
         self.shiny_perfect_count = 0  # 2 bytes
         self.perfect_count = 0  # 2 bytes
         self.near_count = 0  # 2 bytes
@@ -32,7 +49,7 @@ class Score:
         self.early_count = 0  # 2 bytes
         self.late_count = 0  # 2 bytes
 
-        self.healthy = 0  # 4 bytes signed? 不确定，但似乎没影响
+        self.healthy = 0  # 4 bytes
 
     def copy(self, x: 'Score'):
         self.difficulty = x.difficulty
@@ -65,7 +82,13 @@ class Score:
         self.healthy = 0
 
     def __str__(self):
-        return f'Score: {self.score}, Cleartype: {self.cleartype}, Difficulty: {self.difficulty}, Timer: {self.timer}, Best Score Flag: {self.best_score_flag}, Best Player Flag: {self.best_player_flag}, Shiny Perfect: {self.shiny_perfect_count}, Perfect: {self.perfect_count}, Near: {self.near_count}, Miss: {self.miss_count}, Early: {self.early_count}, Late: {self.late_count}, Healthy: {self.healthy}'
+        return (
+            f'Score: {self.score}, Cleartype: {self.cleartype}, Difficulty: {self.difficulty}, '
+            f'Timer: {self.timer}, Best Score Flag: {self.best_score_flag}, '
+            f'Best Player Flag: {self.best_player_flag}, Shiny Perfect: {self.shiny_perfect_count}, '
+            f'Perfect: {self.perfect_count}, Near: {self.near_count}, Miss: {self.miss_count}, '
+            f'Early: {self.early_count}, Late: {self.late_count}, Healthy: {self.healthy}'
+        )
 
 
 class Player:
@@ -93,10 +116,9 @@ class Player:
 
         self.start_command_num = 0
 
-        # 5.10 新增
-
-        self.voting: int = 0x8000  # 2 bytes, song_idx, 0xffff 为不选择，0x8000 为默认值
-        self.player_index: int = player_index  # 1 byte 不确定对不对
+        # 5.10+
+        self.voting: int = 0x8000  # 2 bytes, song_idx, 0xffff none, 0x8000 default
+        self.player_index: int = player_index  # 1 byte
         self.switch_2: int = 0  # 1 byte
 
         self.rating_ptt: int = 0  # 2 bytes
@@ -105,7 +127,13 @@ class Player:
 
     @property
     def name(self) -> str:
-        return self.player_name.decode('ascii').rstrip('\x00')
+        return self.player_name.decode('ascii', errors='replace').rstrip('\x00')
+
+    def append_extra_command(self, cmd: bytes) -> None:
+        self.extra_command_queue.append(cmd)
+        max_extra = getattr(Config, 'MAX_EXTRA_COMMAND_QUEUE', 24)
+        if len(self.extra_command_queue) > max_extra:
+            self.extra_command_queue = self.extra_command_queue[-max_extra:]
 
     def to_dict(self) -> dict:
         return {
@@ -137,7 +165,8 @@ class Player:
         }
 
     def set_player_name(self, player_name: str):
-        self.player_name = player_name.encode('ascii')
+        safe_name = str(player_name) if player_name is not None else ''
+        self.player_name = safe_name.encode('ascii', errors='replace')
         if len(self.player_name) > 16:
             self.player_name = self.player_name[:16]
         else:
@@ -194,13 +223,13 @@ class Room:
     def __init__(self) -> None:
         self.room_id = 0
         self.room_code = 'AAAA00'
-        self.share_token = 'abcde12345'  # 5.10 新增
+        self.share_token = 'abcde12345'
 
         self.countdown = 0xffffffff
         self.timestamp = 0
         self._state = 0
-        self.song_idx = 0xffff  # 疑似 idx * 5
-        self.last_song_idx = 0xffff  # 疑似 idx * 5
+        self.song_idx = 0xffff
+        self.last_song_idx = 0xffff
 
         self.song_unlock = b'\xFF' * Config.LINK_PLAY_UNLOCK_LENGTH
 
@@ -208,17 +237,18 @@ class Room:
         self.players = [Player(0), Player(1), Player(2), Player(3)]
 
         self.interval = 1000
-        self.times = 100  # ???
+        self.times = 100
 
-        self.round_mode: int = 1  # 5.10 从 bool 修改为 int 1~3
-        self.is_public = 0  # 5.10 新增
-        self.timed_mode = 0  # 5.10 新增
+        self.round_mode: int = 1
+        self.is_public = 0
+        self.timed_mode = 0
 
-        self.selected_voter_player_id: int = 0  # 5.10 新增
+        self.selected_voter_player_id: int = 0
 
         self.command_queue = []
+        self.command_queue_offset = 0
 
-        self.next_state_timestamp = 0  # 计时模式下一个状态时间
+        self.next_state_timestamp = 0
 
     @property
     def state(self) -> int:
@@ -275,7 +305,7 @@ class Room:
 
     @property
     def is_matchable(self) -> bool:
-        return self.is_public and 0 < self.player_num < 4 and self.state == 1
+        return bool(self.is_public) and 0 < self.player_num < 4 and self.state == 1
 
     @property
     def is_playing(self) -> bool:
@@ -283,7 +313,35 @@ class Room:
 
     @property
     def command_queue_length(self) -> int:
-        return len(self.command_queue)
+        return self.command_queue_offset + len(self.command_queue)
+
+    def append_command(self, cmd: bytes) -> None:
+        self.command_queue.append(cmd)
+        max_queue = getattr(Config, 'MAX_COMMAND_QUEUE', 128)
+        excess = len(self.command_queue) - max_queue
+        if excess > 0:
+            del self.command_queue[:excess]
+            self.command_queue_offset += excess
+
+    def get_commands_since(self, requested_index: int, start_index: int, max_count: int = None) -> list:
+        if max_count is None:
+            max_count = getattr(Config, 'MAX_COMMANDS_PER_PACKET', 16)
+        logical_start = max(requested_index, start_index, self.command_queue_offset)
+        rel_start = logical_start - self.command_queue_offset
+        if rel_start < 0:
+            rel_start = 0
+
+        re = []
+        flag_13 = False
+        for cmd in self.command_queue[rel_start:]:
+            if len(cmd) > 2 and cmd[2] == 0x13:
+                if flag_13:
+                    break
+                flag_13 = True
+            re.append(cmd)
+            if len(re) >= max_count:
+                break
+        return re
 
     @property
     def player_num(self) -> int:
@@ -293,7 +351,6 @@ class Room:
         return sum(i.player_id != 0 for i in self.players)
 
     def check_player_online(self, now: int = None):
-        # 检测玩家是否被自动踢出房间 / 离线判断
         now = round(time() * 1000000) if now is None else now
         flag = False
         player_index_list = []
@@ -311,7 +368,6 @@ class Room:
         return flag, player_index_list
 
     def get_players_info(self):
-        # 获取所有玩家信息
         re = bytearray()
         for i in self.players:
             re.extend(i.info)
@@ -320,13 +376,11 @@ class Room:
         return bytes(re)
 
     def get_player_last_score(self):
-        # 获取上次曲目玩家分数，返回bytes
         if self.last_song_idx == 0xffff:
             return b'\xff\xff\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00\x00' * 4
         return b''.join(i.last_score_info for i in self.players)
 
     def make_round(self):
-        # 轮换房主
         for i in range(4):
             if self.players[i].player_id == self.host_id:
                 for j in range(1, 4):
@@ -339,7 +393,6 @@ class Room:
                 break
 
     def delete_player(self, player_index: int):
-        # 删除某个玩家
         player = self.players[player_index]
         if player.player_id == self.host_id:
             self.make_round()
@@ -356,21 +409,23 @@ class Room:
             self.song_idx = 0xffff
             self.voting_clear()
 
-        if self.state in (1, 2) and self.timed_mode and self.player_num <= 1:
+        remaining = sum(i.player_id != 0 for i in self.players)
+        if self.state in (1, 2) and self.timed_mode and remaining <= 1:
             self.next_state_timestamp = 0
             self.countdown = 0xffffffff
 
     def update_song_unlock(self):
-        # 更新房间可用歌曲
-        r = bi(b'\xff' * Config.LINK_PLAY_UNLOCK_LENGTH)
+        length = Config.LINK_PLAY_UNLOCK_LENGTH
+        r = bi(b'\xff' * length)
         for i in self.players:
             if i.player_id != 0:
-                r &= bi(i.song_unlock)
+                unlock = normalize_song_unlock(i.song_unlock)
+                i.song_unlock = unlock
+                r &= bi(unlock)
 
-        self.song_unlock = b(r, Config.LINK_PLAY_UNLOCK_LENGTH)
+        self.song_unlock = b(r, length)
 
     def is_ready(self, old_state: int, player_state: int):
-        # 是否全部准备就绪
         if self.state == old_state:
             for i in self.players:
                 if i.player_id != 0 and (i.player_state != player_state or i.online == 0):
@@ -380,7 +435,6 @@ class Room:
         return False
 
     def is_finish(self):
-        # 是否全部进入结算
         if self.state != 7:
             return False
 
@@ -391,7 +445,6 @@ class Room:
         return True
 
     def make_finish(self):
-        # 结算
         self.state = 8
         self.last_song_idx = self.song_idx
 
@@ -426,7 +479,6 @@ class Room:
 
     @property
     def is_all_player_voted(self) -> bool:
-        # 是否所有玩家都投票
         if self.state != 2:
             return False
 
@@ -446,10 +498,9 @@ class Room:
         if not random_list:
             self.song_idx = 0
         else:
-            self.song_idx = random_list[randint(0, len(random_list) - 1)]
+            self.song_idx = random_list[secrets.randbelow(len(random_list))]
 
     def make_voting(self):
-        # 投票
         self.state = 3
         self.selected_voter_player_id = 0
 
@@ -462,7 +513,7 @@ class Room:
             random_list_player_id.append(i.player_id)
 
         if random_list:
-            idx = randint(0, len(random_list) - 1)
+            idx = secrets.randbelow(len(random_list))
             self.song_idx = random_list[idx] * 5
             self.selected_voter_player_id = random_list_player_id[idx]
         else:
@@ -472,7 +523,6 @@ class Room:
             f'Room `{self.room_code}` votes song `{self.song_idx}`')
 
     def voting_clear(self):
-        # 清除投票
         self.selected_voter_player_id = 0
         for i in self.players:
             i.voting = 0x8000
@@ -484,7 +534,6 @@ class Room:
             return False
         now = round(time() * 1000000)
         if self.countdown == 0xffffffff:
-            # 还没开始计时
             if self.is_public and self.state == 1:
                 self.next_state_timestamp = now + Config.COUNTDOWN_MATCHING
             elif self.state == 2:
@@ -500,7 +549,6 @@ class Room:
             else:
                 return False
 
-        # 不是哥们，616 你脑子怎么长的，上个版本是毫秒时间戳，新版本变成了微秒？？？那你这倒计时怎么还是毫秒啊！！！
         self.countdown = (self.next_state_timestamp - now) // 1000
         if self.countdown <= 0:
             self.countdown = 0

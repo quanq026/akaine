@@ -1,6 +1,11 @@
+from __future__ import annotations
+
 import logging
 
-from .config import Config
+try:
+    from .config import Config
+except ModuleNotFoundError:
+    from .defaults import Config
 from .udp_class import Room, bi
 from .udp_sender import CommandSender
 
@@ -27,25 +32,39 @@ class CommandParser:
         self.room = room
         self.player_index = player_index
         self.s = CommandSender(self.room)
-        self.command: bytes = None
+        self.command: bytes = b''
+
+    def _is_host(self) -> bool:
+        player = self.room.players[self.player_index]
+        return player.player_id != 0 and player.player_id == self.room.host_id
 
     def get_commands(self, command: bytes):
-        self.command = command
-        r = getattr(self, self.route[self.command[2]])()
+        if not isinstance(command, (bytes, bytearray)) or len(command) < 16:
+            return []
+        if command[0:2] != CommandSender.PROTOCOL_NAME:
+            return []
+        player = self.room.players[self.player_index]
+        if player.token != 0 and bi(command[4:12]) != player.token:
+            logging.warning(
+                f'UDP header token mismatch in room `{self.room.room_code}` for player `{player.name}`'
+            )
+            return []
+        opcode = command[2]
+        if opcode not in self.route:
+            return []
 
-        re = []
+        self.command = bytes(command)
+        r = getattr(self, self.route[opcode])()
 
-        flag_13 = False
-        for i in range(max(bi(self.command[12:16]), self.room.players[self.player_index].start_command_num), self.room.command_queue_length):
-            if self.room.command_queue[i][2] == 0x13:
-                if flag_13:
-                    break
-                flag_13 = True
-            re.append(self.room.command_queue[i])
+        player = self.room.players[self.player_index]
+        re = self.room.get_commands_since(
+            bi(self.command[12:16]),
+            player.start_command_num,
+        )
 
-        if self.room.players[self.player_index].extra_command_queue:
-            re += self.room.players[self.player_index].extra_command_queue[-12:]
-            self.room.players[self.player_index].extra_command_queue = []
+        if player.extra_command_queue:
+            re += player.extra_command_queue[-12:]
+            player.extra_command_queue = []
 
         if r:
             re += r
@@ -53,7 +72,9 @@ class CommandParser:
         return re
 
     def command_01(self):
-        # 给房主
+        # Transfer host (host only)
+        if len(self.command) < 32 or not self._is_host():
+            return None
         player_id = bi(self.command[24:32])
         for i in self.room.players:
             if i.player_id == player_id and i.online == 1:
@@ -62,14 +83,18 @@ class CommandParser:
                     f'Player `{i.name}` becomes the host of room `{self.room.room_code}`')
 
         self.s.random_code = self.command[16:24]
-        self.room.command_queue.append(self.s.command_10())
+        self.room.append_command(self.s.command_10())
 
     def command_02(self):
-        # 房主选歌
+        # Host selects song (host only)
+        if len(self.command) < 26:
+            return None
+        self.s.random_code = self.command[16:24]
+        if not self._is_host():
+            return [self.s.command_0d(3)]
         if self.room.round_mode == 3:
             logging.warning('Error: round_mode == 3 in command 02')
             return None
-        self.s.random_code = self.command[16:24]
         song_idx = bi(self.command[24:26])
 
         flag = 5
@@ -77,13 +102,15 @@ class CommandParser:
             flag = 0
             self.room.state = 3
             self.room.song_idx = song_idx
-            self.room.command_queue.append(self.s.command_11())
-            self.room.command_queue.append(self.s.command_13())
+            self.room.append_command(self.s.command_11())
+            self.room.append_command(self.s.command_13())
 
         return [self.s.command_0d(flag)]
 
     def command_03(self):
-        # 尝试进入结算
+        # Submit song result
+        if len(self.command) < 47:
+            return None
         self.s.random_code = self.command[16:24]
         player = self.room.players[self.player_index]
         player.score.score = bi(self.command[24:28])
@@ -101,64 +128,80 @@ class CommandParser:
         player.last_timestamp -= Config.COMMAND_INTERVAL
         self.room.last_song_idx = self.room.song_idx
 
-        self.room.command_queue.append(self.s.command_12(self.player_index))
+        self.room.append_command(self.s.command_12(self.player_index))
 
         if self.room.is_finish():
             self.room.make_finish()
-            self.room.command_queue.append(self.s.command_13())
+            self.room.append_command(self.s.command_13())
 
     def command_04(self):
-        # 踢人
+        # Kick player (host only)
+        if len(self.command) < 32:
+            return None
         self.s.random_code = self.command[16:24]
         player_id = bi(self.command[24:32])
         flag = 2
-        if self.room.players[self.player_index].player_id == self.room.host_id and player_id != self.room.host_id:
+        if self._is_host() and player_id != self.room.host_id:
             for i in range(4):
                 if self.room.players[i].player_id == player_id:
                     flag = 1
                     self.room.delete_player(i)
-                    self.room.command_queue.append(self.s.command_12(i))
-                    self.room.command_queue.append(self.s.command_14())
+                    self.room.append_command(self.s.command_12(i))
+                    self.room.append_command(self.s.command_14())
                     break
 
         return [self.s.command_0d(flag)]
 
     def command_06(self):
+        # Return room to lobby (host only)
+        if len(self.command) < 24 or not self._is_host():
+            return None
         self.s.random_code = self.command[16:24]
         self.room.state = 1
         self.room.song_idx = 0xffff
         self.room.voting_clear()
 
-        self.room.command_queue.append(self.s.command_13())
+        self.room.append_command(self.s.command_13())
 
     def command_07(self):
+        # Update full 1024-byte song unlock bitmap
+        unlock_end = 24 + Config.LINK_PLAY_UNLOCK_LENGTH
+        if len(self.command) < unlock_end:
+            return None
         self.s.random_code = self.command[16:24]
-        self.room.players[self.player_index].song_unlock = self.command[24:536]
+        self.room.players[self.player_index].song_unlock = self.command[24:unlock_end]
         self.room.update_song_unlock()
 
-        self.room.command_queue.append(self.s.command_14())
-
-        # 07 可能需要一个 0d 响应，code = 0x0b
+        self.room.append_command(self.s.command_14())
 
     def command_08(self):
-        # 可能弃用
         logging.warning('Command 08 is outdated')
-        pass
-        # self.room.round_mode = bi(self.command[24:25])
-        # self.s.random_code = self.command[16:24]
-        # self.room.command_queue.append(self.s.command_13())
+        return None
 
     def command_09(self):
-        self.s.random_code = self.command[16:24]
         player = self.room.players[self.player_index]
 
         if bi(self.command[12:16]) == 0:
+            if len(self.command) < 24:
+                return None
+            self.s.random_code = self.command[16:24]
+            was_offline = player.online == 0
             player.online = 1
-            self.room.state = 1
+            if self.room.state == 0 or (player.last_timestamp == 0 and self.room.state in (1, 2)):
+                self.room.state = 1
+            player.last_timestamp = self.s.timestamp
             self.room.update_song_unlock()
             player.start_command_num = self.room.command_queue_length
-            self.room.command_queue.append(self.s.command_15())
+            self.room.append_command(self.s.command_15())
+            if was_offline:
+                logging.info(
+                    f'UDP-Player `{player.name}` connected to room `{self.room.room_code}`'
+                )
             return None
+
+        if len(self.command) < 38:
+            return None
+        self.s.random_code = self.command[16:24]
 
         flag_0c = False
 
@@ -166,11 +209,10 @@ class CommandParser:
             flag_0c = True
             player.last_timestamp = self.s.timestamp
 
-        # 离线判断
         flag_13, player_index_list = self.room.check_player_online(
             self.s.timestamp)
         for i in player_index_list:
-            self.room.command_queue.append(self.s.command_12(i))
+            self.room.append_command(self.s.command_12(i))
 
         flag_11 = False
         flag_12 = False
@@ -180,12 +222,10 @@ class CommandParser:
             player.online = 1
 
         if self.room.timed_mode and self.room.state in (1, 2) and player.player_state == 8:
-            # 还在结算给踢了
-            # 冗余，为了保险
             self.room.delete_player(self.player_index)
-            self.room.command_queue.append(
+            self.room.append_command(
                 self.s.command_12(self.player_index))
-            self.room.command_queue.append(self.s.command_14())
+            self.room.append_command(self.s.command_14())
 
         if self.room.is_ready(1, 1) and ((self.room.player_num > 1 and not self.room.is_public) or (self.room.is_public and self.room.player_num == 4)):
             flag_13 = True
@@ -243,23 +283,13 @@ class CommandParser:
             self.room.state = 4
 
             if self.room.round_mode == 2:
-                # 将换房主时间提前到此刻
                 self.room.make_round()
             logging.info(f'Room `{self.room.room_code}` starts playing')
 
             for p in self.room.players:
-                # 防止提前结算
                 p.finish_flag = 0
 
         if self.room.state == 4:
-            # 这好像会误判
-            # if player.download_percent < 99:
-            #     # 有人没下载完把他踢了！
-            #     self.room.delete_player(self.player_index)
-            #     self.room.command_queue.append(
-            #         self.s.command_12(self.player_index))
-            #     self.room.command_queue.append(self.s.command_14())
-
             if self.room.should_next_state:
                 self.room.state = 5
                 flag_11 = True
@@ -273,7 +303,6 @@ class CommandParser:
                 self.room.state = 7
 
         if self.room.state in (5, 6) and self.room.should_next_state:
-            # 此处不清楚
             self.room.state = 7
             flag_13 = True
 
@@ -287,7 +316,7 @@ class CommandParser:
 
             if player.score.timer != 0 or self.room.state != 8:
                 for i in self.room.players:
-                    i.extra_command_queue.append(
+                    i.append_extra_command(
                         self.s.command_0e(self.player_index))
 
             if self.room.is_ready(8, 1):
@@ -302,71 +331,89 @@ class CommandParser:
                 self.room.song_idx = 0xffff
 
             if self.room.timed_mode and self.room.state in (1, 2) and player.player_state == 8:
-                # 还在结算给踢了
                 self.room.delete_player(self.player_index)
-                self.room.command_queue.append(
+                self.room.append_command(
                     self.s.command_12(self.player_index))
-                self.room.command_queue.append(self.s.command_14())
+                self.room.append_command(self.s.command_14())
 
             if self.room.is_finish():
-                # 有人退房导致的结算
                 self.room.make_finish()
                 flag_13 = True
 
         if flag_11:
-            self.room.command_queue.append(self.s.command_11())
+            self.room.append_command(self.s.command_11())
         if flag_12:
-            self.room.command_queue.append(
+            self.room.append_command(
                 self.s.command_12(self.player_index))
         if flag_13:
-            self.room.command_queue.append(self.s.command_13())
+            self.room.append_command(self.s.command_13())
 
         if flag_0c:
             return [self.s.command_0c()]
 
     def command_0a(self):
-        # 退出房间
+        # Leave room
+        if len(self.command) < 16:
+            return None
         self.room.delete_player(self.player_index)
 
-        self.room.command_queue.append(self.s.command_12(self.player_index))
-
-        # self.room.command_queue.append(self.s.command_11())
-        self.room.command_queue.append(self.s.command_13())
-        self.room.command_queue.append(self.s.command_14())
+        self.room.append_command(self.s.command_12(self.player_index))
+        self.room.append_command(self.s.command_13())
+        self.room.append_command(self.s.command_14())
 
     def command_0b(self):
-        # 推荐歌曲
+        # Recommend song
+        if len(self.command) < 18:
+            return None
         song_idx = bi(self.command[16:18])
         for i in range(4):
             if self.player_index != i and self.room.players[i].online == 1:
-                self.room.players[i].extra_command_queue.append(
+                self.room.players[i].append_extra_command(
                     self.s.command_0f(self.player_index, song_idx))
 
     def command_20(self):
-        # 表情
+        # Sticker
+        if len(self.command) < 18:
+            return None
         sticker_id = bi(self.command[16:18])
         for i in range(4):
             if self.player_index != i and self.room.players[i].online == 1:
-                self.room.players[i].extra_command_queue.append(
+                self.room.players[i].append_extra_command(
                     self.s.command_21(self.player_index, sticker_id))
 
     def command_22(self):
-        # 房间设置，懒得判断房主
+        # Room settings (host only)
+        if len(self.command) < 27:
+            return None
         self.s.random_code = self.command[16:24]
-        self.room.is_public = self.command[25]
+        if not self._is_host():
+            return [self.s.command_0d(3)]
+
+        round_mode = self.command[24]
+        is_public = self.command[25]
+        timed_mode = self.command[26]
+
+        if is_public not in (0, 1):
+            return [self.s.command_0d(5)]
+        if is_public == 0 and (round_mode not in (1, 2, 3) or timed_mode not in (0, 1)):
+            return [self.s.command_0d(5)]
+
+        self.room.is_public = is_public
         if self.room.is_public == 0:
-            self.room.round_mode = self.command[24]
-            self.room.timed_mode = self.command[26]
+            self.room.round_mode = round_mode
+            self.room.timed_mode = timed_mode
         else:
             self.room.round_mode = 3
             self.room.timed_mode = 1
             self.room.state = 1
-        self.room.command_queue.append(self.s.command_11())
-        self.room.command_queue.append(self.s.command_13())
+        self.room.append_command(self.s.command_11())
+        self.room.append_command(self.s.command_13())
         return [self.s.command_0d(1)]
 
     def command_23(self):
-        # 歌曲投票
+        # Song vote
+        if len(self.command) < 26:
+            return None
         self.s.random_code = self.command[16:24]
         if self.room.player_num < 2:
             return [self.s.command_0d(6)]
@@ -376,10 +423,10 @@ class CommandParser:
         player.voting = bi(self.command[24:26])
         logging.info(
             f'Player `{player.name}` votes for song `{player.voting}`')
-        self.room.command_queue.append(self.s.command_12(self.player_index))
+        self.room.append_command(self.s.command_12(self.player_index))
 
         if self.room.is_all_player_voted:
             self.room.make_voting()
-            self.room.command_queue.append(self.s.command_13())
+            self.room.append_command(self.s.command_13())
 
         return [self.s.command_0d(1)]
