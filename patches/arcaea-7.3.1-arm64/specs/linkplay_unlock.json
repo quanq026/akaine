@@ -1,0 +1,70 @@
+{
+  "schema_version": 1,
+  "id": "linkplay_unlock",
+  "tier": "C",
+  "depends_on": [
+    "android_identity"
+  ],
+  "symbols": [
+    {
+      "id": "linkplay.allowed_song_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    },
+    {
+      "id": "linkplay.unlock_bitmap_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    },
+    {
+      "id": "linkplay.select_song_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    },
+    {
+      "id": "linkplay.recommend_song_cmp",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    }
+  ],
+  "mailboxes": [],
+  "patch_ops": [
+    {
+      "id": "linkplay.op_allowed_song_max",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "linkplay.allowed_song_cmp",
+      "before_hex": "1f011071",
+      "after_hex": "1f911971"
+    },
+    {
+      "id": "linkplay.op_unlock_bitmap_max",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "linkplay.unlock_bitmap_cmp",
+      "before_hex": "bf021071",
+      "after_hex": "bf961971"
+    },
+    {
+      "id": "linkplay.op_select_song_max",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "linkplay.select_song_cmp",
+      "before_hex": "dffe0f71",
+      "after_hex": "df921971"
+    },
+    {
+      "id": "linkplay.op_recommend_song_max",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "linkplay.recommend_song_cmp",
+      "before_hex": "bffe0f71",
+      "after_hex": "bf921971"
+    }
+  ],
+  "pin_windows": []
+}

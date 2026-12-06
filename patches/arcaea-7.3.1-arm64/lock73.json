@@ -174,6 +174,22 @@
       "target_binary": "libcocos2dcpp.so",
       "va": "0x107a428"
     },
+    "linkplay.allowed_song_cmp": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xb87f0c"
+    },
+    "linkplay.recommend_song_cmp": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x1920008"
+    },
+    "linkplay.select_song_cmp": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x105a158"
+    },
+    "linkplay.unlock_bitmap_cmp": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0xef4100"
+    },
     "menu_fixes.child_comparator": {
       "target_binary": "libcocos2dcpp.so",
       "va": "0xfd33f4"

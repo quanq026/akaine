@@ -41,6 +41,7 @@ DEFAULT_FEATURE_ORDER = (
     "replay_skill",
     "wav_fmod",
     "video_af",
+    "linkplay_unlock",
     "perf_120fps",
     "cli",
 )

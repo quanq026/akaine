@@ -6,8 +6,8 @@ Self-contained source tree for patching stock **Arcaea `7.3.1` (`1210500`, Andro
 
 | Path | What lives here |
 | --- | --- |
-| [`lock73.json`](lock73.json) | Verified stock SHA-256 hashes for `libcocos2dcpp.so` and `libfmodProvider.so`, plus the 206 `arm64-v8a` symbol addresses used by the patcher |
-| [`specs/`](specs/) | 14 JSON feature specs (`android_identity`, `catalogue_auth`, `routes`, `akfc`, `packs`, `downloads`, `classic_fixes`, `menu_fixes`, `mod`, `replay_skill`, `wav_fmod`, `video_af`, `perf_120fps`, `cli`) |
+| [`lock73.json`](lock73.json) | Verified stock SHA-256 hashes for `libcocos2dcpp.so` and `libfmodProvider.so`, plus the 210 `arm64-v8a` symbol addresses used by the patcher |
+| [`specs/`](specs/) | 15 JSON feature specs (`android_identity`, `catalogue_auth`, `routes`, `akfc`, `packs`, `downloads`, `classic_fixes`, `menu_fixes`, `mod`, `replay_skill`, `wav_fmod`, `video_af`, `linkplay_unlock`, `perf_120fps`, `cli`) |
 | [`gates/`](gates/) | 9 ARM64 assembly gate files compiled into the 16 KB-aligned `PHDR[1]` VA gap of `libcocos2dcpp.so` |
 | [`native/`](native/) | 7 standalone C++20 native modules compiled with Android NDK (`-Wl,-z,max-page-size=16384`, zero `libc++_shared.so` dependency) |
 | [`smali/`](smali/) | Android lifecycle loader bindings + `bundle_partials/` (`AkaineBundlePartialCache`) |
@@ -47,7 +47,8 @@ Self-contained source tree for patching stock **Arcaea `7.3.1` (`1210500`, Andro
 | `replay_skill` | `libakaine_replay73.so` + `gates/replay_gates.S` | Adds the **Anomaly Replay** Settings toggle and checks target-chart readiness (`official_code73.h`) before Anomaly transitions |
 | `wav_fmod` | `libakaine_wav73.so` + `libfmodProvider.so` patch | Routes custom `dl_<song>/*.wav` SFX from app cache and falls back to a 172-byte silent WAV (`_akaine_silent.wav`) so missing fan-chart WAVs never abort FMOD |
 | `video_af` | `gates/video_bga_gates.S` + `0x1816c00` | Unlocks April Fools AFF commands (`mov w0, #1`) and enables native Video BGA (`video_1080.mp4` -> `video_720.mp4` -> `video.mp4`) on any song |
-| `perf_120fps` | `libakaine_perf73.so` + `AkainePerf73.smali` | API 30+ high-refresh frame rate + `clock_nanosleep` 60 Hz pacer, Pack/Song viewport culling with Scroll-Idle Gate, Adreno VBO/IBO ring pool, 4-tier adaptive `MemTotal`/`MemAvailable` TextureCache LRU v5 (`<750 MB` pressure valve + Priority 0/1 predictive headroom rotation), universal all-themes async prewarmer, live `CharacterManager` Partner & on-highlight song BG/jacket predictive preloader, BYD-safe unplayable-difficulty guard, and Hard/Nullified 0-HP `TRACK LOST` fix |
+| `linkplay_unlock` | `0xb87f0c`, `0xef4100`, `0x105a158`, `0x1920008` (16 B inline) | Lifts Link Play `isSongAllowedInRoom` (`cmp w8, #0x400 -> #0x664`), UDP `command_07` `buildSongUnlockBitmap` (`cmp w21, #0x400 -> #0x665`), UDP `command_02` `selectSong` (`cmp w22, #0x3ff -> #0x664`), and UDP `command_0b` `recommendSong` (`cmp w21, #0x3ff -> #0x664`) caps to `1636` (`0..1636` inclusive) to match the 1024-byte 5-bit/song unlock buffer |
+| `perf_120fps` | `libakaine_perf73.so` + `AkainePerf73.smali` | API 30+ high-refresh frame rate + `clock_nanosleep` 60 Hz pacer, Pack/Song viewport culling with Scroll-Idle Gate, Adreno VBO/IBO ring pool, 4-tier adaptive `MemTotal`/`MemAvailable` TextureCache LRU v5 (`<750 MB` pressure valve + Priority 0/1 predictive headroom rotation), universal all-themes async prewarmer, live `CharacterManager` Partner & on-highlight song BG/jacket predictive preloader, universal `GL_MAX_TEXTURE_SIZE` auto-downscale (`hook_glTexImage2D`), Tier S/A `88 MB` Spine partner & startup backdrop pinning, BYD-safe unplayable-difficulty guard, and Hard/Nullified 0-HP `TRACK LOST` fix |
 | `cli` | `libakaine_cli73.so` + `AkaineCli73.smali` | Optional (`--with-cli --debuggable`) scene-aware ADB bridge for `python -m akaine_cli` |
 
 ## Stock input

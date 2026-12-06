@@ -11,6 +11,7 @@
 #include <sched.h>
 #include <sys/mman.h>
 #include <sys/stat.h>
+#include <sys/system_properties.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -18,6 +19,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 
 #if AKAINE_PERF_IS_731
@@ -72,6 +74,9 @@ constexpr Addr kRetBatchIboUpload = 0x1281568;
 
 // GLES .got.plt relocations
 constexpr Addr kGotGenBuffers = 0x1c36b48;
+constexpr Addr kGotGetIntegerv = 0x1c36b98;
+constexpr Addr kGotPixelStorei = 0x1c36cc0;
+constexpr Addr kGotTexImage2D = 0x1c370b8;
 
 constexpr uint32_t kGlArrayBuffer = 0x8892u;
 constexpr uint32_t kGlElementArrayBuffer = 0x8893u;
@@ -160,6 +165,9 @@ bool g_char_mgr_ok = false;
 
 void* (*fn_eglGetCurrentContext)() = nullptr;
 void* g_last_egl_ctx = nullptr;
+int32_t g_gl_max_tex_size = 0;
+int32_t g_forced_max_tex_size = 0;
+uint32_t g_tex_downscale_logs = 0;
 
 TargetRing g_vbo_ring{};
 TargetRing g_ibo_ring{};
@@ -242,6 +250,11 @@ void (*orig_glBindBuffer)(uint32_t, uint32_t) = nullptr;
 void (*orig_glDeleteBuffers)(int32_t, const uint32_t*) = nullptr;
 void (*orig_glBufferData)(uint32_t, intptr_t, const void*, uint32_t) = nullptr;
 void (*orig_glBufferSubData)(uint32_t, intptr_t, intptr_t, const void*) = nullptr;
+void (*orig_glGetIntegerv)(uint32_t, int32_t*) = nullptr;
+void (*orig_glPixelStorei)(uint32_t, int32_t) = nullptr;
+void (*orig_glTexImage2D)(
+    uint32_t, int32_t, int32_t, int32_t, int32_t, int32_t,
+    uint32_t, uint32_t, const void*) = nullptr;
 
 inline bool is_owner() {
     return pthread_self() == g_owner_thread.load(std::memory_order_relaxed);
@@ -441,6 +454,8 @@ bool classify_asset_path(const char* raw, size_t len,
     if (is_pack ||
         std::strncmp(rel, "img/", 4) == 0 ||
         std::strncmp(rel, "char/", 5) == 0 ||
+        std::strncmp(rel, "models/char/", 12) == 0 ||
+        std::strncmp(rel, "startup/", 8) == 0 ||
         std::strncmp(rel, "layouts/", 8) == 0) {
         out_prio = 2u;
         out_persist_prewarm = true;
@@ -453,6 +468,9 @@ bool classify_asset_path(const char* raw, size_t len,
 }
 
 inline bool is_partner_full_sprite(const char* rel, size_t rlen) {
+    if (std::strncmp(rel, "models/char/", 12) == 0) {
+        return ends_with(rel, rlen, ".png", 4);
+    }
     return std::strncmp(rel, "char/", 5) == 0 &&
            ends_with(rel, rlen, ".png", 4) &&
            !ends_with(rel, rlen, "_icon.png", 9) &&
@@ -525,6 +543,17 @@ void load_prewarm_profile() {
             if (register_prewarm_path(learned_buf[i], learned_lens[i], false, false)) {
                 ++partner_first;
             }
+        }
+    }
+
+    // 1b) On Tier S (960 MB budget), proactively prewarm heavy Spine/Ember sheets during StartScene
+    if (g_mem_tier == 'S') {
+        static constexpr const char* kTierSHeavySeeds[2] = {
+            "models/char/102u/Amiya_Arcaea.png",
+            "startup/1080/cg2s_select.jpg",
+        };
+        for (const char* hp : kTierSHeavySeeds) {
+            register_prewarm_path(hp, std::strlen(hp), true, false);
         }
     }
 
@@ -667,6 +696,11 @@ void poll_equipped_partner() {
     if (cid < 0 || cid > 255 || cid == g_last_equipped_char_id) return;
     g_last_equipped_char_id = cid;
 
+    if (cid == 102) {
+        enqueue_predict_path("models/char/102u/Amiya_Arcaea.png");
+        enqueue_predict_path("models/char/102/Amiya_Arcaea.png");
+    }
+
     char buf[kMaxPathLen]{};
     const char* fmts[6] = {
         "char/1080/%du.png",
@@ -721,6 +755,12 @@ void predict_song_assets(Addr song, uint32_t diff) {
         }
     }
 
+    char sid[65]{};
+    read_song_id(song, sid);
+    if (std::strcmp(sid, "ember") == 0) {
+        enqueue_predict_path("startup/1080/cg2s_select.jpg");
+    }
+
     char seen_bgs[4][65]{};
     size_t seen_cnt = 0;
     if (d != 0) {
@@ -730,8 +770,6 @@ void predict_song_assets(Addr song, uint32_t diff) {
     enqueue_bg_from_str(song + 0x100, seen_bgs, seen_cnt);
     enqueue_bg_from_str(song + 0x118, seen_bgs, seen_cnt);
 
-    char sid[65]{};
-    read_song_id(song, sid);
     __android_log_print(ANDROID_LOG_INFO, TAG,
         "Predictive preload queued: song=%s diff=%u items=%zu",
         sid[0] ? sid : "?", diff, g_predict_tail - g_predict_head);
@@ -822,9 +860,14 @@ void maintain_texture_cache_lru(Addr director) {
             const int32_t pw = *reinterpret_cast<const int32_t*>(tex + 0x18);
             const int32_t ph = *reinterpret_cast<const int32_t*>(tex + 0x1c);
             const uint32_t rc = *reinterpret_cast<const uint32_t*>(tex + 8);
-            if (gl_name != 0 && pw > 0 && ph > 0 && pw <= 4096 && ph <= 4096 && rc >= 1u && rc < 100000u) {
+            const bool high_tier = (g_mem_tier == 'S' || g_mem_tier == 'A');
+            const int32_t max_pin_dim = high_tier ? 8192 : 4096;
+            const uint64_t max_pin_bytes = high_tier
+                ? (88ull * 1024ull * 1024ull)
+                : (36ull * 1024ull * 1024ull);
+            if (gl_name != 0 && pw > 0 && ph > 0 && pw <= max_pin_dim && ph <= max_pin_dim && rc >= 1u && rc < 100000u) {
                 const uint64_t bytes = static_cast<uint64_t>(pw) * static_cast<uint64_t>(ph) * 4ull;
-                if (bytes <= 36ull * 1024ull * 1024ull) {
+                if (bytes <= max_pin_bytes) {
                     const size_t idx = find_pin(tex);
                     if (idx < g_pin_count) {
                         g_pins[idx].seen_gen = cur_gen;
@@ -1021,9 +1064,9 @@ void step_async_prewarm(Addr director) {
             g_predict_pending_pin = false;
         }
         if (g_predict_head < g_predict_tail) {
-            const uint64_t reserve = (g_mem_tier == 'B')
-                ? (24ull * 1024ull * 1024ull)
-                : (32ull * 1024ull * 1024ull);
+            const uint64_t reserve = (g_mem_tier == 'S')
+                ? (88ull * 1024ull * 1024ull)
+                : ((g_mem_tier == 'A') ? (72ull * 1024ull * 1024ull) : (24ull * 1024ull * 1024ull));
             ensure_predictive_headroom(base, reserve);
             if (g_pinned_bytes < g_tex_budget_bytes) {
                 for (int tries = 0; tries < 6 && g_predict_head < g_predict_tail; ++tries) {
@@ -1085,8 +1128,8 @@ void step_async_prewarm(Addr director) {
         return;
     }
 
-    const uint32_t max_in_flight = is_songselect ? 1u : 3u;
-    const int max_new_loads = is_songselect ? 1 : 2;
+    const uint32_t max_in_flight = (is_songselect || g_prewarm_cursor < 12u) ? 1u : 2u;
+    const int max_new_loads = 1;
     const int max_checks = is_songselect ? 16 : 24;
 
     if (in_flight >= max_in_flight) return;
@@ -1234,6 +1277,7 @@ void hook_mainLoop(Addr director) {
             g_last_egl_ctx = ctx;
             g_vbo_ring.reset_handles();
             g_ibo_ring.reset_handles();
+            g_gl_max_tex_size = 0;
         }
     }
     if ((g_frame_count & 63) == 0) {
@@ -1389,9 +1433,11 @@ bool hook_resultInit(
     bool force_failed = false;
     if (is_hard_like) {
         if (!(hp_s0 > 0.0f)) {
-            __android_log_print(ANDROID_LOG_WARN, TAG,
-                "Fixed Hard/Nullified song-end 0-HP clear race: mode=%u hp=%.4f -> -1.0f (TRACK LOST)",
-                gauge_mode, static_cast<double>(hp_s0));
+            if (hp_s0 > -0.99f) {
+                __android_log_print(ANDROID_LOG_WARN, TAG,
+                    "Fixed Hard/Nullified song-end 0-HP clear race: mode=%u hp=%.4f -> -1.0f (TRACK LOST)",
+                    gauge_mode, static_cast<double>(hp_s0));
+            }
             hp_s0 = -1.0f;
             force_failed = true;
         } else if (hp_s0 < 1.0f) {
@@ -1469,6 +1515,185 @@ void hook_glBufferData(uint32_t target, intptr_t size, const void* data, uint32_
         }
     }
     orig_glBufferData(target, size, data, usage);
+}
+
+void refresh_forced_max_tex() {
+    g_forced_max_tex_size = 0;
+    char prop[PROP_VALUE_MAX]{};
+    const int plen = __system_property_get("debug.akaine.max_tex", prop);
+    if (plen > 0) {
+        const int32_t val = std::atoi(prop);
+        if (val >= 1024 && val <= 16384) {
+            g_forced_max_tex_size = val;
+            __android_log_print(ANDROID_LOG_INFO, TAG,
+                "Forced GL_MAX_TEXTURE_SIZE=%d via debug.akaine.max_tex", val);
+            return;
+        }
+    }
+    if (g_files_dir[0] != '\0') {
+        char path[560]{};
+        std::snprintf(path, sizeof(path), "%s/akaine_force_max_tex", g_files_dir);
+        const int fd = open(path, O_RDONLY | O_CLOEXEC);
+        if (fd >= 0) {
+            char buf[32]{};
+            const ssize_t n = read(fd, buf, sizeof(buf) - 1);
+            close(fd);
+            if (n > 0) {
+                const int32_t val = std::atoi(buf);
+                if (val >= 1024 && val <= 16384) {
+                    g_forced_max_tex_size = val;
+                    __android_log_print(ANDROID_LOG_INFO, TAG,
+                        "Forced GL_MAX_TEXTURE_SIZE=%d via debug file", val);
+                }
+            }
+        }
+    }
+}
+
+void hook_glTexImage2D(
+    uint32_t target, int32_t level, int32_t internalformat,
+    int32_t width, int32_t height, int32_t border,
+    uint32_t format, uint32_t type, const void* pixels) {
+    if (!orig_glTexImage2D) return;
+
+    int32_t max_tex = g_forced_max_tex_size;
+    if (max_tex <= 0) {
+        max_tex = g_gl_max_tex_size;
+        if (max_tex <= 0) {
+            int32_t queried = 0;
+            if (orig_glGetIntegerv) {
+                orig_glGetIntegerv(0x0D33u /* GL_MAX_TEXTURE_SIZE */, &queried);
+            }
+            max_tex = (queried >= 1024 && queried <= 65536) ? queried : 4096;
+            g_gl_max_tex_size = max_tex;
+            __android_log_print(ANDROID_LOG_INFO, TAG, "Detected GL_MAX_TEXTURE_SIZE=%d", max_tex);
+        }
+    }
+
+    const bool is_2d_target =
+        (target == 0x0DE1u /* GL_TEXTURE_2D */) ||
+        (target >= 0x8515u && target <= 0x851Au /* GL_TEXTURE_CUBE_MAP_* */);
+    if (!is_2d_target || width <= 0 || height <= 0 || (width <= max_tex && height <= max_tex)) {
+        orig_glTexImage2D(target, level, internalformat, width, height, border, format, type, pixels);
+        return;
+    }
+
+    int32_t dst_w = width;
+    int32_t dst_h = height;
+    while (dst_w > max_tex) dst_w = (dst_w > 1) ? (dst_w >> 1) : 1;
+    while (dst_h > max_tex) dst_h = (dst_h > 1) ? (dst_h >> 1) : 1;
+
+    if (!pixels) {
+        orig_glTexImage2D(target, level, internalformat, dst_w, dst_h, border, format, type, nullptr);
+        return;
+    }
+
+    size_t channels = 0;
+    size_t bpp = 0;
+    if (type == 0x1401u /* GL_UNSIGNED_BYTE */) {
+        switch (format) {
+            case 0x1908u /* GL_RGBA */: channels = 4; bpp = 4; break;
+            case 0x1907u /* GL_RGB */: channels = 3; bpp = 3; break;
+            case 0x8227u /* GL_RG */:
+            case 0x190Au /* GL_LUMINANCE_ALPHA */: channels = 2; bpp = 2; break;
+            case 0x1903u /* GL_RED */:
+            case 0x1906u /* GL_ALPHA */:
+            case 0x1909u /* GL_LUMINANCE */: channels = 1; bpp = 1; break;
+            default: break;
+        }
+    } else if (type == 0x8033u /* GL_UNSIGNED_SHORT_4_4_4_4 */ ||
+               type == 0x8034u /* GL_UNSIGNED_SHORT_5_5_5_1 */ ||
+               type == 0x8363u /* GL_UNSIGNED_SHORT_5_6_5 */) {
+        channels = 0;
+        bpp = 2;
+    }
+
+    if (bpp == 0) {
+        orig_glTexImage2D(target, level, internalformat, width, height, border, format, type, pixels);
+        return;
+    }
+
+    int32_t prev_align = 4;
+    if (orig_glGetIntegerv) {
+        orig_glGetIntegerv(0x0CF5u /* GL_UNPACK_ALIGNMENT */, &prev_align);
+    }
+    if (prev_align != 1 && prev_align != 2 && prev_align != 4 && prev_align != 8) {
+        prev_align = 4;
+    }
+    const size_t align_u = static_cast<size_t>(prev_align);
+    const size_t src_stride = ((static_cast<size_t>(width) * bpp) + (align_u - 1u)) & ~(align_u - 1u);
+    const size_t dst_stride = static_cast<size_t>(dst_w) * bpp;
+    const size_t dst_bytes = dst_stride * static_cast<size_t>(dst_h);
+    uint8_t* dst = static_cast<uint8_t*>(std::malloc(dst_bytes));
+    if (!dst) {
+        orig_glTexImage2D(target, level, internalformat, width, height, border, format, type, pixels);
+        return;
+    }
+
+    const uint8_t* src = static_cast<const uint8_t*>(pixels);
+    if (channels > 0) {
+        for (int32_t dy = 0; dy < dst_h; ++dy) {
+            int32_t sy0 = static_cast<int32_t>((static_cast<int64_t>(dy) * height) / dst_h);
+            int32_t sy1 = static_cast<int32_t>((static_cast<int64_t>(dy + 1) * height) / dst_h);
+            if (sy1 <= sy0) sy1 = sy0 + 1;
+            if (sy1 > height) sy1 = height;
+            uint8_t* out_row = dst + static_cast<size_t>(dy) * dst_stride;
+            for (int32_t dx = 0; dx < dst_w; ++dx) {
+                int32_t sx0 = static_cast<int32_t>((static_cast<int64_t>(dx) * width) / dst_w);
+                int32_t sx1 = static_cast<int32_t>((static_cast<int64_t>(dx + 1) * width) / dst_w);
+                if (sx1 <= sx0) sx1 = sx0 + 1;
+                if (sx1 > width) sx1 = width;
+                uint32_t sum[4] = {0, 0, 0, 0};
+                uint32_t cnt = 0;
+                for (int32_t sy = sy0; sy < sy1; ++sy) {
+                    const uint8_t* srow = src + static_cast<size_t>(sy) * src_stride;
+                    for (int32_t sx = sx0; sx < sx1; ++sx) {
+                        const uint8_t* sp = srow + static_cast<size_t>(sx) * channels;
+                        for (size_t c = 0; c < channels; ++c) {
+                            sum[c] += sp[c];
+                        }
+                        ++cnt;
+                    }
+                }
+                const uint32_t half = cnt >> 1;
+                uint8_t* dp = out_row + static_cast<size_t>(dx) * channels;
+                for (size_t c = 0; c < channels; ++c) {
+                    dp[c] = static_cast<uint8_t>((sum[c] + half) / cnt);
+                }
+            }
+        }
+    } else {
+        for (int32_t dy = 0; dy < dst_h; ++dy) {
+            int32_t sy = static_cast<int32_t>((static_cast<int64_t>(dy) * height + (height >> 1)) / dst_h);
+            if (sy >= height) sy = height - 1;
+            const uint8_t* srow = src + static_cast<size_t>(sy) * src_stride;
+            uint8_t* out_row = dst + static_cast<size_t>(dy) * dst_stride;
+            for (int32_t dx = 0; dx < dst_w; ++dx) {
+                int32_t sx = static_cast<int32_t>((static_cast<int64_t>(dx) * width + (width >> 1)) / dst_w);
+                if (sx >= width) sx = width - 1;
+                const uint8_t* sp = srow + static_cast<size_t>(sx) * 2u;
+                uint8_t* dp = out_row + static_cast<size_t>(dx) * 2u;
+                dp[0] = sp[0];
+                dp[1] = sp[1];
+            }
+        }
+    }
+
+    if (prev_align != 1 && orig_glPixelStorei) {
+        orig_glPixelStorei(0x0CF5u /* GL_UNPACK_ALIGNMENT */, 1);
+    }
+    orig_glTexImage2D(target, level, internalformat, dst_w, dst_h, border, format, type, dst);
+    if (prev_align != 1 && orig_glPixelStorei) {
+        orig_glPixelStorei(0x0CF5u /* GL_UNPACK_ALIGNMENT */, prev_align);
+    }
+    std::free(dst);
+
+    if (g_tex_downscale_logs < 16u) {
+        ++g_tex_downscale_logs;
+        __android_log_print(ANDROID_LOG_INFO, TAG,
+            "Auto-downscaled oversized GL texture: %dx%d -> %dx%d (max=%d fmt=0x%x)",
+            width, height, dst_w, dst_h, max_tex, format);
+    }
 }
 
 int locate_core(dl_phdr_info* module, size_t, void* result) {
@@ -1586,7 +1811,9 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
     g_vbo_ring.reset_handles();
     g_ibo_ring.reset_handles();
     g_last_egl_ctx = fn_eglGetCurrentContext ? fn_eglGetCurrentContext() : nullptr;
+    g_gl_max_tex_size = 0;
     cache_files_dir(env);
+    refresh_forced_max_tex();
 
     g_predict_head = 0;
     g_predict_tail = 0;
@@ -1631,6 +1858,8 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
     resolve_gl_fn(base, kGotBindBuffer, "glBindBuffer", reinterpret_cast<void**>(&orig_glBindBuffer));
     resolve_gl_fn(base, kGotDeleteBuffers, "glDeleteBuffers", reinterpret_cast<void**>(&orig_glDeleteBuffers));
     resolve_gl_fn(base, kGotBufferSubData, "glBufferSubData", reinterpret_cast<void**>(&orig_glBufferSubData));
+    resolve_gl_fn(base, kGotGetIntegerv, "glGetIntegerv", reinterpret_cast<void**>(&orig_glGetIntegerv));
+    resolve_gl_fn(base, kGotPixelStorei, "glPixelStorei", reinterpret_cast<void**>(&orig_glPixelStorei));
 
     bool ok = true;
     ok &= patch_slot(base + kVtDisplayLinkDirector + 0x38,
@@ -1659,10 +1888,12 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
 
     ok &= patch_slot(base + kGotBufferData, reinterpret_cast<void*>(&hook_glBufferData),
                      reinterpret_cast<void**>(&orig_glBufferData), 0, "glBufferData");
+    ok &= patch_slot(base + kGotTexImage2D, reinterpret_cast<void*>(&hook_glTexImage2D),
+                     reinterpret_cast<void**>(&orig_glTexImage2D), 0, "glTexImage2D");
 
     g_installed.store(ok, std::memory_order_release);
     __android_log_print(ANDROID_LOG_INFO, TAG,
-        "Hooks active (base=%p files_dir=%s ok=%d mode=" AKAINE_PERF_MODE "-r14-universal tier=%c tex_budget=%lluMB avail=%lluMB static_prewarm=%d predictive=%d jacket_pin=%d char_pin=%d)",
+        "Hooks active (base=%p files_dir=%s ok=%d mode=" AKAINE_PERF_MODE "-r17-amiya-perf tier=%c tex_budget=%lluMB avail=%lluMB static_prewarm=%d predictive=%d jacket_pin=%d char_pin=%d)",
         reinterpret_cast<void*>(base),
         g_files_dir[0] ? g_files_dir : "<unset>",
         ok ? 1 : 0,
