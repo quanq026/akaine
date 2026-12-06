@@ -862,9 +862,20 @@ class UserInfo(User):
         self.rating_ptt = x[1]
         self.is_hide_rating = x[2] == 1
 
+    def _is_global_rank_hidden(self) -> bool:
+        if self.user_id in getattr(Config, 'HIDE_GLOBAL_RANK_USER_IDS', ()):
+            return True
+        try:
+            val = UserKVTable(self.c, self.user_id, 'setting').get('hide_global_rank')
+        except Exception:
+            return False
+        return str(val) == '1'
+
     @property
     def global_rank(self) -> int:
         '''用户潜力值排名，如果超过设定最大值，返回0'''
+        if self._is_global_rank_hidden():
+            return 0
         if self.rating_ptt is None:
             self.select_user_one_column('rating_ptt', 0)
         if not self.rating_ptt:

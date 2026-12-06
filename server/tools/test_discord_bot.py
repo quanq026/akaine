@@ -1417,5 +1417,171 @@ class WhatIfV2AndB50Tests(unittest.IsolatedAsyncioTestCase):
                 await bot.close()
 
 
+class HideGlobalRankTests(unittest.IsolatedAsyncioTestCase):
+    def _setup_repo(self, directory: str):
+        return MemoriesUpdateTests()._setup_repo(directory)
+
+    def test_set_hide_global_rank_toggle_explicit_and_permissions(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            repo, game_db, map_db = self._setup_repo(directory)
+            repo.register_mapping("1001", 1, "Alice", "101010101")
+            repo.register_mapping("1001", 3, "Charlie", "303030303")
+            with closing(sqlite3.connect(map_db)) as conn:
+                conn.execute(
+                    "INSERT INTO user_mapping (discord_id, user_id, username, user_code, is_primary, is_default) "
+                    "VALUES ('1002', 1, 'Alice', '101010101', 0, 1)"
+                )
+                conn.commit()
+
+            prof0 = repo.get_profile(1)
+            self.assertFalse(prof0.hide_global_rank)
+            self.assertEqual(prof0.server_rank, 1)
+
+            res1 = repo.set_hide_global_rank("1001", 1, None)
+            self.assertIsInstance(res1, discord_bot_core.RankDisplayUpdateResult)
+            self.assertFalse(res1.previous_hidden)
+            self.assertTrue(res1.hidden)
+            prof1 = repo.get_profile(1)
+            self.assertTrue(prof1.hide_global_rank)
+            self.assertEqual(prof1.server_rank, 1)
+
+            res2 = repo.set_hide_global_rank("1001", 1, True)
+            self.assertTrue(res2.previous_hidden)
+            self.assertTrue(res2.hidden)
+
+            res3 = repo.set_hide_global_rank("1001", 1, False)
+            self.assertTrue(res3.previous_hidden)
+            self.assertFalse(res3.hidden)
+            res4 = repo.set_hide_global_rank("1001", 1, False)
+            self.assertFalse(res4.previous_hidden)
+            self.assertFalse(res4.hidden)
+
+            res_def = repo.set_hide_global_rank_by_account("1001", True, None)
+            self.assertEqual(res_def.account.user_id, 1)
+            self.assertTrue(res_def.hidden)
+            res_code = repo.set_hide_global_rank_by_account("1001", None, "303030303")
+            self.assertEqual(res_code.account.user_id, 3)
+            self.assertTrue(res_code.hidden)
+            with self.assertRaises(discord_bot_core.AccountNotFound):
+                repo.set_hide_global_rank_by_account("1001", True, "unknown_user")
+            with self.assertRaises(discord_bot_core.AccountNotFound):
+                repo.set_hide_global_rank_by_account("9999", True, None)
+
+            with self.assertRaises(discord_bot_core.PermissionDenied):
+                repo.set_hide_global_rank("1002", 1, False)
+            with self.assertRaises(discord_bot_core.PermissionDenied):
+                repo.set_hide_global_rank("1001", 2, True)
+
+            for db_path in (game_db, map_db):
+                with closing(sqlite3.connect(db_path)) as conn:
+                    jm = conn.execute("PRAGMA journal_mode").fetchone()[0].lower()
+                    self.assertEqual(jm, "delete")
+
+    async def test_hiderank_slash_and_account_dashboard_button(self) -> None:
+        from discord import app_commands
+
+        with tempfile.TemporaryDirectory() as directory:
+            repo, game_db, map_db = self._setup_repo(directory)
+            repo.register_mapping("1001", 1, "Alice", "101010101")
+            with closing(sqlite3.connect(map_db)) as conn:
+                conn.execute(
+                    "INSERT INTO user_mapping (discord_id, user_id, username, user_code, is_primary, is_default) "
+                    "VALUES ('1002', 1, 'Alice', '101010101', 0, 1)"
+                )
+                conn.commit()
+            root = Path(directory)
+            settings = discord_bot.BotSettings(
+                game_db, map_db, root / "b30.py", root, root / "bot.log"
+            )
+            bot = discord_bot.build_bot(settings)
+            bot.repository = repo
+            try:
+                accounts = repo.list_accounts("1001")
+                view = discord_bot.AccountDashboardView(bot, 1001, accounts, linked_counts={1: 2})
+                embed, _ = await view.render()
+                rank_field = next(f for f in embed.fields if f.name == "Client #Rank")
+                self.assertIn("Visible", rank_field.value)
+                toggle_btn = next(
+                    c for c in view.children if getattr(c, "custom_id", None) == "lygus-toggle-rank"
+                )
+                self.assertFalse(toggle_btn.disabled)
+                self.assertEqual(toggle_btn.label, "Hide #Rank")
+
+                inter_btn = _ViewInteraction(user_id=1001, client=bot)
+                await toggle_btn.callback(inter_btn)
+                self.assertEqual(len(inter_btn.response.edited), 1)
+                new_embed = inter_btn.response.edited[0]["embed"]
+                new_view = inter_btn.response.edited[0]["view"]
+                self.assertIn("Hidden", next(f for f in new_embed.fields if f.name == "Client #Rank").value)
+                new_btn = next(
+                    c for c in new_view.children if getattr(c, "custom_id", None) == "lygus-toggle-rank"
+                )
+                self.assertEqual(new_btn.label, "Show #Rank")
+                self.assertTrue(repo.get_profile(1).hide_global_rank)
+
+                sec_accounts = repo.list_accounts("1002")
+                sec_view = discord_bot.AccountDashboardView(bot, 1002, sec_accounts, linked_counts={1: 2})
+                sec_btn = next(
+                    c for c in sec_view.children if getattr(c, "custom_id", None) == "lygus-toggle-rank"
+                )
+                self.assertTrue(sec_btn.disabled)
+
+                cmd = bot.tree.get_command("hiderank")
+                self.assertIsNotNone(cmd)
+                inter_show = _ViewInteraction(user_id=1001, client=bot)
+                await cmd.callback(
+                    inter_show,
+                    app_commands.Choice(name="Show in client", value="show"),
+                    None,
+                )
+                self.assertFalse(repo.get_profile(1).hide_global_rank)
+                self.assertEqual(len(inter_show.followup.sent), 1)
+                self.assertTrue(inter_show.followup.sent[0]["ephemeral"])
+
+                inter_toggle = _ViewInteraction(user_id=1001, client=bot)
+                await cmd.callback(inter_toggle, None, None)
+                self.assertTrue(repo.get_profile(1).hide_global_rank)
+                self.assertEqual(len(inter_toggle.followup.sent), 1)
+            finally:
+                await bot.close()
+
+    def test_userinfo_global_rank_respects_user_kvdata(self) -> None:
+        server_dir = str(Path(__file__).resolve().parents[1])
+        if server_dir not in sys.path:
+            sys.path.insert(0, server_dir)
+        from core.config_manager import Config
+        from core.user import UserInfo
+
+        with closing(sqlite3.connect(":memory:")) as conn:
+            conn.executescript(
+                """
+                CREATE TABLE user (user_id INTEGER PRIMARY KEY, rating_ptt INTEGER);
+                CREATE TABLE user_kvdata (
+                    user_id INT, class TEXT, key TEXT, idx INT, value,
+                    PRIMARY KEY(user_id, class, key, idx)
+                );
+                INSERT INTO user (user_id, rating_ptt) VALUES (1, 1300), (2, 1200);
+                """
+            )
+            c = conn.cursor()
+            with patch.object(Config, "HIDE_GLOBAL_RANK_USER_IDS", []):
+                u1 = UserInfo(c, 1)
+                self.assertEqual(u1.global_rank, 1)
+
+                conn.execute(
+                    "INSERT INTO user_kvdata VALUES (1, 'setting', 'hide_global_rank', 0, 1)"
+                )
+                self.assertEqual(UserInfo(c, 1).global_rank, 0)
+                self.assertEqual(UserInfo(c, 2).global_rank, 2)
+
+                conn.execute(
+                    "INSERT OR REPLACE INTO user_kvdata VALUES (1, 'setting', 'hide_global_rank', 0, 0)"
+                )
+                self.assertEqual(UserInfo(c, 1).global_rank, 1)
+
+            with patch.object(Config, "HIDE_GLOBAL_RANK_USER_IDS", [2]):
+                self.assertEqual(UserInfo(c, 2).global_rank, 0)
+
+
 if __name__ == "__main__":
     unittest.main()

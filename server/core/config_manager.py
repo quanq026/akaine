@@ -60,6 +60,7 @@ class Config:
     IS_APRILFOOLS = True
 
     WORLD_RANK_MAX = 200
+    HIDE_GLOBAL_RANK_USER_IDS = []
 
     AVAILABLE_MAP = []  # list[str]
 

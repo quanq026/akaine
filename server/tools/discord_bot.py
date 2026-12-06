@@ -37,6 +37,7 @@ from discord_bot_core import (
     PermissionDenied,
     Profile,
     ProgressSummary,
+    RankDisplayUpdateResult,
     RankingPage,
     RecentScore,
     ScoreCardData,
@@ -694,12 +695,13 @@ def help_embed_for_category(category: str) -> discord.Embed:
         view_url, download_url = _external_api_doc_urls()
         embed = discord.Embed(title="Demiurge · Account & Security", color=SUCCESS_COLOR)
         embed.add_field(
-            name="/account · /default · /memories · /create · /link · /dev_key",
+            name="/account · /default · /memories · /hiderank · /create · /link · /dev_key",
             value=(
                 "Create or manage up to 3 linked Discord accounts per Akaine account.\n"
                 "• **Default account** sets which account quick commands (`/rs`, `/b30n`, `/profile`, ...) use (`⭐ Set Default` in `/account` or `/default <account>`).\n"
                 f"• **Memories** (`/memories <{MIN_MEMORIES}-{MAX_MEMORIES}>` or `💎 Memories` in `/account`): set memories between `{MIN_MEMORIES}` and `{MAX_MEMORIES:,}` once every 30 minutes.\n"
-                "• **Primary link** controls Memories, Rename, Password reset, and Remove other Discords.\n"
+                "• **Client #Rank** (`/hiderank` or `🏅 Hide/Show #Rank` in `/account`): hide or show your `#rank` badge inside the Arcaea client without affecting Potential or leaderboards.\n"
+                "• **Primary link** controls Memories, Client #Rank, Rename, Password reset, and Remove other Discords.\n"
                 f"• **Developer API** (`/dev_key`): issue your personal read-only Bearer key (`60 req / 60s`, public profiles only) · [View Docs]({view_url}) · [Download .md]({download_url}).\n"
                 "• **Brute-force lockout** protects `/link` after 5 failed attempts; **DM alerts** notify owners on new links."
             ),
@@ -730,7 +732,7 @@ def help_embed_for_category(category: str) -> discord.Embed:
     )
     embed.add_field(
         name="Account",
-        value="`/account` · `/default` · `/memories` · `/create` · `/link` · `/dev_key`",
+        value="`/account` · `/default` · `/memories` · `/hiderank` · `/create` · `/link` · `/dev_key`",
         inline=False,
     )
     embed.set_footer(text="Demiurge · Use the dropdown menu for detailed command usage.")
@@ -753,6 +755,30 @@ def _memories_updated_embed(result: MemoriesUpdateResult) -> discord.Embed:
         inline=False,
     )
     embed.set_footer(text="Restart or refresh Akaine if the game is currently open.")
+    return embed
+
+
+HIDERANK_MODE_CHOICES = [
+    app_commands.Choice(name="Hide in client", value="hide"),
+    app_commands.Choice(name="Show in client", value="show"),
+]
+
+
+def _rank_display_updated_embed(result: RankDisplayUpdateResult) -> discord.Embed:
+    status_text = "🙈 **Hidden** in Arcaea client" if result.hidden else "👁️ **Visible** in Arcaea client"
+    changed = result.previous_hidden != result.hidden
+    title = "Client #Rank updated" if changed else "Client #Rank unchanged"
+    embed = discord.Embed(
+        title=title,
+        description=(
+            f"**{discord.utils.escape_markdown(result.account.username)}** "
+            f"(`{result.account.user_code}`)\n"
+            f"Client `#rank` badge: {status_text}\n"
+            "Your Potential and leaderboard placements stay unchanged."
+        ),
+        color=SUCCESS_COLOR if changed else BRAND_COLOR,
+    )
+    embed.set_footer(text="Takes effect on next Song Select refresh, score submit, or game restart.")
     return embed
 
 
@@ -2110,7 +2136,7 @@ class AccountDashboardView(OwnerView):
             elif child.custom_id == "lygus-set-default":
                 child.disabled = not has_accounts or is_default
                 child.label = "Default ✓" if is_default else "Set Default"
-            elif child.custom_id in {"lygus-rename", "lygus-password", "lygus-memories"}:
+            elif child.custom_id in {"lygus-rename", "lygus-password", "lygus-memories", "lygus-toggle-rank"}:
                 child.disabled = not (has_accounts and is_primary)
             elif child.custom_id == "lygus-revoke-others":
                 child.disabled = not (has_accounts and is_primary and other_links)
@@ -2157,6 +2183,14 @@ class AccountDashboardView(OwnerView):
             value=f"`{profile.ticket:,}`" if profile.ticket is not None else "—",
             inline=True,
         )
+        embed.add_field(
+            name="Client #Rank",
+            value="🙈 Hidden" if profile.hide_global_rank else "👁️ Visible",
+            inline=True,
+        )
+        for child in self.children:
+            if isinstance(child, discord.ui.Button) and child.custom_id == "lygus-toggle-rank":
+                child.label = "Show #Rank" if profile.hide_global_rank else "Hide #Rank"
         if len(self.accounts) > 1:
             overview_lines: list[str] = []
             for acc in self.accounts[:10]:
@@ -2344,6 +2378,23 @@ class AccountDashboardView(OwnerView):
             content=f"Unlink `{account.username}`? This does not delete the game account.",
             view=UnlinkConfirmationView(self.bot, interaction.user.id, account),
         )
+
+    @discord.ui.button(
+        label="Hide #Rank",
+        emoji="🏅",
+        style=discord.ButtonStyle.secondary,
+        custom_id="lygus-toggle-rank",
+        row=3,
+    )
+    async def toggle_rank(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
+        account = self.selected_account()
+        await asyncio.to_thread(
+            self.bot.repository.set_hide_global_rank,
+            interaction.user.id,
+            account.user_id,
+            None,
+        )
+        await self.refresh(interaction)
 
     @discord.ui.button(label="Create", style=discord.ButtonStyle.success, row=3)
     async def create(self, interaction: discord.Interaction, _: discord.ui.Button) -> None:
@@ -2606,6 +2657,44 @@ def build_bot(settings: BotSettings) -> LygusBot:
             )
             await interaction.followup.send(
                 embed=_memories_updated_embed(result),
+                ephemeral=True,
+            )
+        except Exception as error:
+            await handle_interaction_error(interaction, error)
+
+    @bot.tree.command(
+        name="hiderank",
+        description="Hide or show your #rank badge in the Arcaea client (keeps leaderboard rank)",
+    )
+    @app_commands.describe(
+        mode="Choose Hide or Show (leave blank to toggle)",
+        account="Optional linked username, user code, or user ID (defaults to your default account)",
+    )
+    @app_commands.choices(mode=HIDERANK_MODE_CHOICES)
+    @app_commands.autocomplete(account=linked_account_autocomplete)
+    async def hiderank_command(
+        interaction: discord.Interaction,
+        mode: Optional[app_commands.Choice[str]] = None,
+        account: Optional[str] = None,
+    ) -> None:
+        await interaction.response.defer(ephemeral=True, thinking=True)
+        try:
+            hidden_arg: Optional[bool] = None if mode is None else (mode.value == "hide")
+            result = await asyncio.to_thread(
+                bot.repository.set_hide_global_rank_by_account,
+                interaction.user.id,
+                hidden_arg,
+                account,
+            )
+            LOGGER.info(
+                "Client rank visibility updated via slash: discord_id=%s user_id=%s %s->%s",
+                interaction.user.id,
+                result.account.user_id,
+                result.previous_hidden,
+                result.hidden,
+            )
+            await interaction.followup.send(
+                embed=_rank_display_updated_embed(result),
                 ephemeral=True,
             )
         except Exception as error:

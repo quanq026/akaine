@@ -87,6 +87,8 @@ LINK_LOCKOUT_SECONDS = 900
 MIN_MEMORIES = 0
 MAX_MEMORIES = 9999
 MEMORIES_COOLDOWN_SECONDS = 30 * 60
+KV_SETTING_CLASS = "setting"
+KV_HIDE_GLOBAL_RANK_KEY = "hide_global_rank"
 CHART_CACHE_TTL_SECONDS = 300
 
 DIFFICULTY_NAMES = {
@@ -200,6 +202,7 @@ class Profile:
     b50_ptt: float = 0.0
     top10_avg: float = 0.0
     b50_floor: float = 0.0
+    hide_global_rank: bool = False
 
 
 @dataclass(frozen=True)
@@ -208,6 +211,13 @@ class MemoriesUpdateResult:
     previous_memories: int
     new_memories: int
     next_allowed_at: int
+
+
+@dataclass(frozen=True)
+class RankDisplayUpdateResult:
+    account: Account
+    previous_hidden: bool
+    hidden: bool
 
 
 @dataclass(frozen=True)
@@ -1981,6 +1991,109 @@ class BotRepository:
 
         return self.set_memories(discord_id, target.user_id, amount, now_ts=now_ts)
 
+    def set_hide_global_rank(
+        self,
+        discord_id: str | int,
+        user_id: int,
+        hidden: Optional[bool] = None,
+    ) -> RankDisplayUpdateResult:
+        connection = self._connect(self.game_db_path)
+        try:
+            connection.execute("ATTACH DATABASE ? AS botdb", (str(self.mapping_db_path),))
+            connection.execute("BEGIN IMMEDIATE")
+            owner = connection.execute(
+                """
+                SELECT discord_id, user_id, username, user_code, created_at, is_primary, is_default
+                FROM botdb.user_mapping
+                WHERE discord_id = ? AND user_id = ?
+                """,
+                (str(discord_id), int(user_id)),
+            ).fetchone()
+            if owner is None:
+                raise PermissionDenied("This Discord user does not own that account.")
+            if not bool(owner["is_primary"]):
+                raise PermissionDenied(
+                    "Only the primary linked Discord account can perform this action."
+                )
+
+            user_row = connection.execute(
+                "SELECT 1 FROM user WHERE user_id = ?",
+                (int(user_id),),
+            ).fetchone()
+            if user_row is None:
+                raise AccountNotFound("Account no longer exists.")
+
+            connection.execute(
+                """
+                CREATE TABLE IF NOT EXISTS user_kvdata(
+                    user_id int,
+                    class text,
+                    key text,
+                    idx int,
+                    value,
+                    primary key(user_id, class, key, idx)
+                )
+                """
+            )
+            kv_row = connection.execute(
+                """
+                SELECT value FROM user_kvdata
+                WHERE user_id = ? AND class = ? AND key = ? AND idx = 0
+                """,
+                (int(user_id), KV_SETTING_CLASS, KV_HIDE_GLOBAL_RANK_KEY),
+            ).fetchone()
+            previous_hidden = bool(kv_row is not None and str(kv_row[0]) == "1")
+            new_hidden = (not previous_hidden) if hidden is None else bool(hidden)
+
+            connection.execute(
+                """
+                INSERT OR REPLACE INTO user_kvdata (user_id, class, key, idx, value)
+                VALUES (?, ?, ?, 0, ?)
+                """,
+                (int(user_id), KV_SETTING_CLASS, KV_HIDE_GLOBAL_RANK_KEY, 1 if new_hidden else 0),
+            )
+            connection.commit()
+            return RankDisplayUpdateResult(
+                account=self._account_from_row(owner),
+                previous_hidden=previous_hidden,
+                hidden=new_hidden,
+            )
+        except Exception:
+            connection.rollback()
+            raise
+        finally:
+            connection.close()
+
+    def set_hide_global_rank_by_account(
+        self,
+        discord_id: str | int,
+        hidden: Optional[bool] = None,
+        account_query: Optional[str] = None,
+    ) -> RankDisplayUpdateResult:
+        accounts = self.list_accounts(discord_id)
+        if not accounts:
+            raise AccountNotFound("Use `/create` or `/link` first.")
+
+        if account_query is None or not account_query.strip():
+            target = next((acc for acc in accounts if acc.is_default), accounts[0])
+        else:
+            query = account_query.strip()
+            q_lower = query.lower()
+            target = next(
+                (
+                    acc
+                    for acc in accounts
+                    if str(acc.user_id) == query
+                    or acc.user_code == query
+                    or acc.username.lower() == q_lower
+                ),
+                None,
+            )
+            if target is None:
+                raise AccountNotFound("That account is not linked to your Discord user.")
+
+        return self.set_hide_global_rank(discord_id, target.user_id, hidden)
+
     def _load_songlist_sets(self) -> tuple[dict[str, str], set[str]]:
         mod_packs: set[str] = {"xd_fan_album"}
         song_sets: dict[str, str] = {}
@@ -2279,6 +2392,13 @@ class BotRepository:
                 ).fetchall()
                 if r10_rows:
                     r10_avg = sum(float(r["rating"]) for r in r10_rows) / len(r10_rows)
+            hide_global_rank = False
+            if "user_kvdata" in tables:
+                kv_row = connection.execute(
+                    "SELECT value FROM user_kvdata WHERE user_id = ? AND class = ? AND key = ? AND idx = 0",
+                    (int(user_id), KV_SETTING_CLASS, KV_HIDE_GLOBAL_RANK_KEY),
+                ).fetchone()
+                hide_global_rank = bool(kv_row is not None and str(kv_row[0]) == "1")
         finally:
             connection.close()
 
@@ -2311,6 +2431,7 @@ class BotRepository:
             b50_ptt=b50_ptt,
             top10_avg=top10_avg,
             b50_floor=b50_floor,
+            hide_global_rank=hide_global_rank,
         )
 
     def _enrich_score_card(
