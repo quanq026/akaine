@@ -478,7 +478,15 @@ def _emit_perf_headers(
         "kGotDeleteBuffers": _resolve_va("perf.got_gl_delete_buffers", lock),
         "kGotBufferSubData": _resolve_va("perf.got_gl_buffer_sub_data", lock),
     }
-    lines = ["#pragma once", "#include <cstdint>", "", f'#define AKAINE_PERF_MODE "{env}"', ""]
+    is_731 = 1 if int(layout["rw_va"]) == 0x1B19690 else 0
+    lines = [
+        "#pragma once",
+        "#include <cstdint>",
+        "",
+        f'#define AKAINE_PERF_MODE "{env}"',
+        f"#define AKAINE_PERF_IS_731 {is_731}",
+        "",
+    ]
     for name, val in mapping.items():
         lines.append(f"constexpr uintptr_t {name} = {val:#x};")
     (gen_dir / "perf_abi.h").write_text("\n".join(lines) + "\n", encoding="ascii", newline="\n")
