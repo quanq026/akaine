@@ -181,7 +181,9 @@
     ],
     "expected_jni_exports": [
       "Java_org_cocos2dx_lib_AkainePerf73_prepareNative",
-      "Java_org_cocos2dx_lib_AkainePerf73_paceCap60"
+      "Java_org_cocos2dx_lib_AkainePerf73_paceCap60",
+      "Java_org_cocos2dx_lib_AkaineLinkPlayChat73_nativeOnChatPayload",
+      "Java_org_cocos2dx_lib_AkaineLinkPlayChat73_nativeOnSendError"
     ]
   }
 }

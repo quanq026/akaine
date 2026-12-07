@@ -95,7 +95,7 @@ const char* class_name(Address vtable) {
 
 struct UiTree {
     struct Item { Address node,parent; bool ancestors_enabled; };
-    static constexpr size_t capacity = 1024;
+    static constexpr size_t capacity = 3072;
     Item queue[capacity]{};
     size_t count = 0;
     Address modal = 0;
@@ -127,6 +127,10 @@ struct UiTree {
     bool bundle_popup = false;
 #endif
 };
+
+#ifdef AKAINE_SONG_CLI
+#include "cli_ui_helpers73.h"
+#endif
 
 #ifdef AKAINE_FILTER_CLI
 #include "cli_filter_dispatch73.h"
@@ -191,6 +195,22 @@ int target_note_speed=-1;
 #endif
 #ifdef AKAINE_BUNDLE_CLI
 #include "bundle_controls.h"
+#endif
+#ifdef AKAINE_SONG_CLI
+#include "dialog73.h"
+#include "linkplay73.h"
+#include "song_extras73.h"
+#include "mainmenu_extras73.h"
+Address pending_dialog_node = 0;
+char pending_song_before[65]{};
+char pending_lb_tab[16]{};
+int pending_lb_clicks = 0;
+int pending_friends_count = -1;
+bool pending_friends_add_submitted = false;
+int pending_lp_sticker_idx = -1;
+bool pending_lp_recommend_selected = false;
+bool pending_lp_was_active = false;
+bool pending_lp_quit_clicked = false;
 #endif
 
 bool pack_fields(const monitor_maps::Snapshot& memory, Address layer, int& ordinal) {
@@ -261,6 +281,13 @@ struct State {
 #ifdef AKAINE_PREPLAY_CLI
     preplay73::View preplay;
 #endif
+#ifdef AKAINE_SONG_CLI
+    int april_fools = -1;
+    dialog_cli73::View dialog;
+    linkplay_cli73::View linkplay;
+    song_extras_cli73::View song_extras;
+    mainmenu_extras_cli73::BundleView mainmenu_extras;
+#endif
 };
 
 #ifdef AKAINE_NAVIGATION_CLI
@@ -299,7 +326,83 @@ bool inactive_song_overlay(const monitor_maps::Snapshot& memory,Address scene,Ad
     if (!parent || !read(memory,scene,scene_type) || scene_type!=core+song_scene_type ||
         !read(memory,parent,parent_type) || !read(memory,node+0x318,listener) || listener) return false;
     const char* owner=class_name(parent_type);
-    return owner && (!strcmp(owner,"22MultiplayerVotingLayer") || !strcmp(owner,"11StickerTray"));
+    return owner && (!strcmp(owner,"22MultiplayerVotingLayer") || !strcmp(owner,"11StickerTray")
+        || !strcmp(owner,"N7cocos2d4NodeE") || !strcmp(owner,"N7cocos2d10LayerColorE"));
+}
+#endif
+
+#ifdef AKAINE_SONG_CLI
+bool is_lp_or_dlg_type(Address type) {
+    return type == core + linkplay_cli73::kVtLobbyLayer
+        || type == core + linkplay_cli73::kVtVotingLayer
+        || type == core + linkplay_cli73::kVtReadyUpLayer
+        || type == core + linkplay_cli73::kVtStickerTray
+        || type == core + linkplay_cli73::kVtLinkPlayResult
+        || type == core + linkplay_cli73::kVtParallelLinkPlayResult
+        || type == core + dialog_cli73::kVtDialogLayer
+        || type == core + dialog_cli73::kVtDialogLayerV2;
+}
+
+bool in_lp_or_dlg_subtree(const monitor_maps::Snapshot& memory, const UiTree& tree, size_t idx, Address type) {
+    if (is_lp_or_dlg_type(type)) return true;
+    Address cur = tree.queue[idx].parent;
+    size_t scan = idx;
+    for (int hops = 0; cur && hops < 24; ++hops) {
+        Address vt = 0;
+        if (read(memory, cur, vt) && is_lp_or_dlg_type(vt)) return true;
+        Address next_parent = 0;
+        while (scan > 0) {
+            --scan;
+            if (tree.queue[scan].node == cur) {
+                next_parent = tree.queue[scan].parent;
+                break;
+            }
+        }
+        if (next_parent == cur) break;
+        cur = next_parent;
+    }
+    return false;
+}
+
+bool song_select_allows_scene_dim(const monitor_maps::Snapshot& memory, Address scene) {
+    Address scene_type = 0;
+    if (!read(memory, scene, scene_type) || scene_type != core + song_scene_type) return false;
+    Address ctx_ptr = 0, ctx = 0, mp = 0;
+    uint8_t in_room = 0;
+    if (read(memory, core + linkplay_cli73::kGlobalContextSlot, ctx_ptr) && ctx_ptr
+        && read(memory, ctx_ptr, ctx) && ctx
+        && read(memory, ctx + 0xb0, mp) && mp
+        && read(memory, mp + 0x08, in_room) && in_room != 0u) return true;
+    uint32_t lp_mode = 0;
+    if (read(memory, scene + 0x4b0, lp_mode) && lp_mode != 0u) return true;
+    Address lobby = 0, lvt = 0;
+    uint8_t lrun = 0, lvis = 0;
+    if (read(memory, scene + 0x4b8, lobby) && lobby
+        && read(memory, lobby, lvt) && lvt == core + linkplay_cli73::kVtLobbyLayer
+        && read(memory, lobby + 0x1c0, lrun) && lrun == 1
+        && read(memory, lobby + 0x1c1, lvis) && lvis == 1) return true;
+    constexpr Address kLpSlots[2] = {0x4c0, 0x4c8};
+    for (Address off : kLpSlots) {
+        Address layer = 0;
+        uint8_t run = 0, vis = 0;
+        if (read(memory, scene + off, layer) && layer
+            && read(memory, layer + 0x1c0, run) && run == 1
+            && read(memory, layer + 0x1c1, vis) && vis == 1) return true;
+    }
+    Address vec = 0, begin = 0, end = 0;
+    if (read(memory, scene + 0x140, vec) && vec
+        && read(memory, vec, begin) && read(memory, vec + 8, end)
+        && begin && end > begin && (end - begin) <= 4096 && ((end - begin) % 8) == 0) {
+        for (Address at = begin; at < end; at += 8) {
+            Address ch = 0, cvt = 0;
+            uint8_t run = 0, vis = 0;
+            if (read(memory, at, ch) && ch && read(memory, ch, cvt)
+                && (cvt == core + dialog_cli73::kVtDialogLayer || cvt == core + dialog_cli73::kVtDialogLayerV2)
+                && read(memory, ch + 0x1c0, run) && run == 1
+                && read(memory, ch + 0x1c1, vis) && vis == 1) return true;
+        }
+    }
+    return false;
 }
 #endif
 
@@ -369,6 +472,12 @@ void walk_song_tree(const monitor_maps::Snapshot& memory,Address scene,Address o
                     tree.has_modal=true;
                 } else
 #endif
+#ifdef AKAINE_SONG_CLI
+                if (parent==scene && song_select_allows_scene_dim(memory,scene)) {
+                    tree.has_modal=true;
+                    continue;
+                } else
+#endif
                 {
                     tree.has_modal=true;
                     return;
@@ -406,6 +515,9 @@ void walk_song_tree(const monitor_maps::Snapshot& memory,Address scene,Address o
 #endif
 #ifdef AKAINE_PREPLAY_CLI
                     !speed &&
+#endif
+#ifdef AKAINE_SONG_CLI
+                    !in_lp_or_dlg_subtree(memory,tree,i,type) &&
 #endif
                     (!hidden || strstr(hidden,"Guide") || strstr(hidden,"Hint") ||
                     strstr(hidden,"Tutorial") || strstr(hidden,"Dialog") || strstr(hidden,"Overlay"))) {
@@ -480,6 +592,10 @@ void walk_song_tree(const monitor_maps::Snapshot& memory,Address scene,Address o
                 tree.modal=node;
             else
 #endif
+#ifdef AKAINE_SONG_CLI
+            if (in_lp_or_dlg_subtree(memory,tree,i,type)) {}
+            else
+#endif
             return;
         }
 #ifdef AKAINE_FILTER_CLI
@@ -540,6 +656,17 @@ void walk_song_tree(const monitor_maps::Snapshot& memory,Address scene,Address o
                 read(memory,child,child_type) && child_type==core+filter_button_type &&
                 read(memory,child+0x148,child_owner) && child_owner==parent) continue;
 #endif
+#ifdef AKAINE_SONG_CLI
+            if (in_lp_or_dlg_subtree(memory, tree, i, type)) {
+                Address child_parent = 0;
+                if (!read(memory, child + 0x148, child_parent) || child_parent != node) continue;
+                bool dup = false;
+                for (size_t q = 0; q < tree.count; ++q) {
+                    if (tree.queue[q].node == child) { dup = true; break; }
+                }
+                if (dup) continue;
+            }
+#endif
             tree.queue[tree.count++]={child,node,item.ancestors_enabled};
             if (child==inner) inner=0;
         }
@@ -579,7 +706,9 @@ State state(UiTree& tree) {
     else if (type == core+song_scene_type) result.screen = "song_select";
     else if (!strcmp(result.name,"10StartScene")) result.screen = "title";
     else if (!strcmp(result.name,"13MainMenuScene")) result.screen = "main_menu";
-    else if (!strcmp(result.name,"21NormalGameResultScene")) result.screen = "result";
+    else if (!strcmp(result.name,"21NormalGameResultScene")
+        || !strcmp(result.name,"23LinkPlayGameResultScene")
+        || !strcmp(result.name,"31ParallelLinkPlayGameResultScene")) result.screen = "result";
     else result.screen = "other";
 #ifdef AKAINE_REPLAY_CLI
     result.replay=replay_value(memory);
@@ -611,7 +740,12 @@ State state(UiTree& tree) {
     supported=supported || type==core+entry_title_type || type==core+entry_menu_type;
 #endif
 #ifdef AKAINE_NAVIGATION_CLI
-    supported=supported || result.game || type==core+result_scene_type;
+    supported=supported || result.game || type==core+result_scene_type
+#ifdef AKAINE_SONG_CLI
+        || type==core+linkplay_cli73::kVtLinkPlayResult
+        || type==core+linkplay_cli73::kVtParallelLinkPlayResult
+#endif
+        ;
     tree.navigation_blocked=own_filter!=0;
 #endif
 #ifdef AKAINE_BUNDLE_CLI
@@ -738,6 +872,25 @@ State state(UiTree& tree) {
         result.bundle=bundle_cli::inspect(bundle_reader,result.scene,tree);
     }
 #endif
+#ifdef AKAINE_SONG_CLI
+    result.april_fools = cli_ui73::perf_april_fools_get();
+    {
+        Reader dlg_reader{memory};
+        result.dialog = dialog_cli73::inspect(dlg_reader, tree);
+    }
+    {
+        Reader lp_reader{memory};
+        result.linkplay = linkplay_cli73::inspect(lp_reader, result.scene, result.name, tree);
+    }
+    if (song_select && tree.valid && !tree.has_modal) {
+        Reader se_reader{memory};
+        result.song_extras = song_extras_cli73::inspect(se_reader, result.scene, tree, result.selection);
+    }
+    if (type == core + mainmenu_extras_cli73::kVtMainMenuScene && tree.valid) {
+        Reader mm_reader{memory};
+        result.mainmenu_extras = mainmenu_extras_cli73::inspect(mm_reader, result.scene, tree, result.dialog);
+    }
+#endif
     return result;
 }
 
@@ -765,11 +918,14 @@ void respond(const Request& request,const State& view,const char* error) {
 #ifdef AKAINE_REPLAY_CLI
     json.add(",\"anomaly_replay\":"); json.add(view.replay<0?"null":view.replay?"true":"false");
 #endif
+#ifdef AKAINE_SONG_CLI
+    json.add(",\"april_fools\":"); json.add(view.april_fools<0?"null":view.april_fools?"true":"false");
+#endif
     json.add(",\"category\":");
-    if (!view.blocked && view.ordinal >= 4) {
-        json.add("{\"section\":"); number(json,view.ordinal == 5 ? 8 : 7);
-        json.add(",\"name\":"); json.string(view.ordinal == 5 ? "mod" : "variety");
-        json.add(",\"selected_ordinal\":"); number(json,view.ordinal); json.add("}");
+    if (!view.blocked && view.ordinal >= 0 && view.ordinal <= 5) {
+        json.add("{\"section\":"); number(json, static_cast<uint64_t>(akaine_cli::ordinal_category_section(view.ordinal)));
+        json.add(",\"name\":"); json.string(akaine_cli::ordinal_category_name(view.ordinal));
+        json.add(",\"selected_ordinal\":"); number(json, static_cast<uint64_t>(view.ordinal)); json.add("}");
     } else json.add("null");
 #ifdef AKAINE_SONG_CLI
     json.add(",\"song_id\":"); if (view.game_song[0]) json.string(view.game_song); else json.add("null");
@@ -807,7 +963,16 @@ void respond(const Request& request,const State& view,const char* error) {
     json.add(",\"account\":"); account_controls::write_state(json,view.account);
 #endif
 #ifdef AKAINE_SYNC_CLI
-    json.add(",\"sync\":"); cloudsync_cli::write_state(json,view.sync);
+    json.add(",\"sync\":");
+#ifdef AKAINE_SONG_CLI
+    cloudsync_cli::write_state(json, view.sync,
+        view.mainmenu_extras.sync_extra.can_upload,
+        view.mainmenu_extras.sync_extra.conflict_open,
+        view.mainmenu_extras.sync_extra.can_resolve_local,
+        view.mainmenu_extras.sync_extra.can_resolve_server);
+#else
+    cloudsync_cli::write_state(json,view.sync);
+#endif
 #endif
 #ifdef AKAINE_CHARACTER_CLI
     json.add(",\"character\":"); character_cli::write_state(json,view.character);
@@ -842,6 +1007,14 @@ void respond(const Request& request,const State& view,const char* error) {
         json.add(",\"customize\":");
         customize73::write(json,view.customize);
     }
+#endif
+#ifdef AKAINE_SONG_CLI
+    json.add(",\"dialog\":"); dialog_cli73::write_state(json, view.dialog);
+    json.add(",\"linkplay\":"); linkplay_cli73::write_state(json, view.linkplay);
+    json.add(",\"song_extras\":"); song_extras_cli73::write_state(json, view.song_extras);
+    json.add(",\"profile\":"); mainmenu_extras_cli73::write_profile(json, view.mainmenu_extras.profile);
+    json.add(",\"friends\":"); mainmenu_extras_cli73::write_friends(json, view.mainmenu_extras.friends);
+    json.add(",\"present\":"); mainmenu_extras_cli73::write_present(json, view.mainmenu_extras.present);
 #endif
     json.add("},\"error\":");
     if (error) {
@@ -961,6 +1134,9 @@ bool initialize(uint64_t now) {
 #endif
 #ifdef AKAINE_REPLAY_CLI
     json.add(",\"replay\"");
+#endif
+#ifdef AKAINE_SONG_CLI
+    json.add(",\"linkplay\",\"dialog\",\"song_extra\",\"profile\",\"friends\",\"present\"");
 #endif
     json.add("]}\n");
     return akaine_cli::atomic_json(directory,".bridge.tmp","bridge.json",json);
@@ -1119,21 +1295,40 @@ Java_org_cocos2dx_lib_AkaineCli73_pollNative(JNIEnv*,jclass) {
 #endif
 #ifdef AKAINE_SYNC_CLI
         if (!strcmp(pending.command,"sync")) {
-            const auto& account=view.account;
-            const bool ready=!account.blocked && account.signed_in_known && account.signed_in &&
-                (!strcmp(account.kind,"logged_in_menu") || !strcmp(account.kind,"main_menu"));
-            monitor_maps::Snapshot memory;
-            Reader reader{memory};
-            cloudsync_cli::poll(reader,view.scene,pending,session,wall,ready);
-            const State fresh=state();
+            if (!strcmp(pending.argument,"download")) {
+                const auto& account=view.account;
+                const bool ready=!account.blocked && account.signed_in_known && account.signed_in &&
+                    (!strcmp(account.kind,"logged_in_menu") || !strcmp(account.kind,"main_menu"));
+                monitor_maps::Snapshot memory;
+                Reader reader{memory};
+                cloudsync_cli::poll(reader,view.scene,pending,session,wall,ready);
+                const State fresh=state();
+                const char* error=!wall || wall>=pending.expires?"ACTION_TIMEOUT":
+                    view.scene!=expected_scene?"SCENE_CHANGED":
+                    !strcmp(fresh.sync.phase,"failed")?"SYNC_FAILED":nullptr;
+                if (error || !strcmp(fresh.sync.phase,"success")) {
+                    awaiting=false;
+                    respond(pending,fresh,error);
+                }
+                return;
+            }
+#ifdef AKAINE_SONG_CLI
             const char* error=!wall || wall>=pending.expires?"ACTION_TIMEOUT":
-                view.scene!=expected_scene?"SCENE_CHANGED":
-                !strcmp(fresh.sync.phase,"failed")?"SYNC_FAILED":nullptr;
-            if (error || !strcmp(fresh.sync.phase,"success")) {
+                view.scene!=expected_scene?"SCENE_CHANGED":nullptr;
+            bool confirmed=false;
+            if (!error) {
+                if (!strcmp(pending.argument,"upload")) {
+                    confirmed = view.mainmenu_extras.sync_extra.conflict_open || view.dialog.open;
+                } else if (!strncmp(pending.argument,"resolve:",8)) {
+                    confirmed = !view.mainmenu_extras.sync_extra.conflict_open;
+                }
+            }
+            if (error || confirmed) {
                 awaiting=false;
-                respond(pending,fresh,error);
+                respond(pending,view,error);
             }
             return;
+#endif
         }
 #endif
 #ifdef AKAINE_ACCOUNT_CLI
@@ -1226,7 +1421,11 @@ Java_org_cocos2dx_lib_AkaineCli73_pollNative(JNIEnv*,jclass) {
                 !strcmp(view.selection.song,pending.argument)) error="DOWNLOAD_CONFIRMATION_REQUIRED";
 #endif
             if (!error && playing && view.game) {
-                confirmed=view.game_difficulty==target_difficulty && !strcmp(view.game_song,pending.argument);
+                const char* af_target = (view.april_fools == 1 && !view.linkplay.active)
+                    ? cli_ui73::april_fools_target_for(pending.argument) : nullptr;
+                const bool exact_match = view.game_difficulty==target_difficulty && !strcmp(view.game_song,pending.argument);
+                const bool af_match = af_target != nullptr && view.game_difficulty == 2 && !strcmp(view.game_song, af_target);
+                confirmed = exact_match || af_match;
                 if (!confirmed) error="PLAY_TARGET_CHANGED";
             } else if (!error && !playing) {
                 if (view.scene!=expected_scene) error="SCENE_CHANGED";
@@ -1240,6 +1439,148 @@ Java_org_cocos2dx_lib_AkaineCli73_pollNative(JNIEnv*,jclass) {
             if (error || confirmed) {
                 awaiting=false;
                 respond(pending,view,error);
+            }
+            return;
+        }
+        if (!strcmp(pending.command,"dialog")) {
+            const char* error = !wall || wall>=pending.expires ? "ACTION_TIMEOUT" : nullptr;
+            const bool confirmed = !error && (!view.dialog.open || view.dialog.node != pending_dialog_node);
+            if (error || confirmed) {
+                awaiting = false;
+                respond(pending, view, error);
+            }
+            return;
+        }
+        if (!strcmp(pending.command,"linkplay")) {
+            const char* arg = pending.argument;
+            const char* error = !wall || wall>=pending.expires ? "ACTION_TIMEOUT" : nullptr;
+            bool confirmed = false;
+            if (!error) {
+                if (!strcmp(arg,"open")) {
+                    confirmed = view.linkplay.lobby_layer != 0 && (view.linkplay.create_button != 0 || view.linkplay.active);
+                } else if (!strcmp(arg,"create") || !strncmp(arg,"join:",5)) {
+                    if (!view.linkplay.active && view.dialog.open && view.dialog.body[0] != '\0') {
+                        error = "LINKPLAY_ACTION_FAILED";
+                    } else {
+                        confirmed = view.linkplay.active && view.linkplay.token_present
+                            && view.linkplay.room_code[0] != '\0' && !view.dialog.open;
+                    }
+                } else if (!strncmp(arg,"select:",7)) {
+                    confirmed = view.selection.valid && !strcmp(view.selection.song, arg + 7);
+                } else if (!strncmp(arg,"recommend:",10)) {
+                    const char* song_id = arg + 10;
+                    if (!pending_lp_recommend_selected) {
+                        if (view.selection.valid && !strcmp(view.selection.song, song_id)) {
+                            pending_lp_recommend_selected = true;
+                            monitor_maps::Snapshot memory;
+                            Reader reader{memory};
+                            const char* perr = play(reader, cli_song_capture(reader, view.scene), song_id);
+                            if (perr) error = perr;
+                            else confirmed = true;
+                        }
+                    } else {
+                        confirmed = true;
+                    }
+                } else if (!strncmp(arg,"sticker:",8)) {
+                    if (pending_lp_sticker_idx >= 0 && pending_lp_sticker_idx <= 4
+                        && view.linkplay.sticker_buttons[pending_lp_sticker_idx]) {
+                        error = cli_ui73::click_button(view.linkplay.sticker_buttons[pending_lp_sticker_idx]);
+                        confirmed = (error == nullptr);
+                    }
+                } else if (!strcmp(arg,"result_continue")) {
+                    confirmed = view.scene != expected_scene;
+                } else if (!strcmp(arg,"leave")) {
+                    if (pending_lp_was_active) {
+                        if (!view.linkplay.active || view.dialog.open) {
+                            confirmed = true;
+                        } else if (!pending_lp_quit_clicked && view.linkplay.quit_button) {
+                            error = cli_ui73::click_button(view.linkplay.quit_button);
+                            pending_lp_quit_clicked = true;
+                        }
+                    } else {
+                        confirmed = (view.linkplay.lobby_layer == 0);
+                    }
+                } else {
+                    confirmed = true;
+                }
+            }
+            if (error || confirmed) {
+                awaiting = false;
+                respond(pending, view, error);
+            }
+            return;
+        }
+        if (!strcmp(pending.command,"song_extra")) {
+            const char* arg = pending.argument;
+            const char* error = !wall || wall>=pending.expires ? "ACTION_TIMEOUT" :
+                view.scene != expected_scene ? "SCENE_CHANGED" : nullptr;
+            bool confirmed = false;
+            if (!error) {
+                if (!strncmp(arg,"favorite:",9)) {
+                    const int want = arg[9] - '0';
+                    confirmed = view.song_extras.favorite_state == want;
+                } else if (!strcmp(arg,"random")) {
+                    confirmed = view.selection.valid && strcmp(view.selection.song, pending_song_before) != 0;
+                } else if (!strncmp(arg,"leaderboard:",12)) {
+                    const char* target = arg + 12;
+                    confirmed = view.song_extras.leaderboard_tab && !strcmp(view.song_extras.leaderboard_tab, target);
+                }
+            }
+            if (error || confirmed) {
+                awaiting = false;
+                respond(pending, view, error);
+            }
+            return;
+        }
+        if (!strcmp(pending.command,"profile")) {
+            const char* error = !wall || wall>=pending.expires ? "ACTION_TIMEOUT" :
+                view.scene != expected_scene ? "SCENE_CHANGED" : nullptr;
+            const bool want_open = !strcmp(pending.argument,"open");
+            if (error || view.mainmenu_extras.profile.open == want_open) {
+                awaiting = false;
+                respond(pending, view, error);
+            }
+            return;
+        }
+        if (!strcmp(pending.command,"friends")) {
+            const char* arg = pending.argument;
+            const char* error = !wall || wall>=pending.expires ? "ACTION_TIMEOUT" :
+                view.scene != expected_scene ? "SCENE_CHANGED" : nullptr;
+            bool confirmed = false;
+            if (!error) {
+                if (!strcmp(arg,"open")) confirmed = view.mainmenu_extras.friends.open;
+                else if (!strcmp(arg,"close")) confirmed = !view.mainmenu_extras.friends.open;
+                else if (!strncmp(arg,"add:",4)) {
+                    if (!pending_friends_add_submitted) {
+                        if (view.mainmenu_extras.friends.add_dialog_open
+                            && view.mainmenu_extras.friends.add_field
+                            && view.mainmenu_extras.friends.add_confirm_button) {
+                            monitor_maps::Snapshot memory;
+                            Reader reader{memory};
+                            error = cli_ui73::set_textfield_string(reader, view.mainmenu_extras.friends.add_field, arg + 4);
+                            if (!error) error = cli_ui73::click_button(view.mainmenu_extras.friends.add_confirm_button);
+                            pending_friends_add_submitted = true;
+                        }
+                    } else {
+                        confirmed = !view.mainmenu_extras.friends.add_dialog_open;
+                    }
+                } else if (!strncmp(arg,"delete:",7)) {
+                    confirmed = view.mainmenu_extras.friends.count < pending_friends_count || view.dialog.open;
+                }
+            }
+            if (error || confirmed) {
+                awaiting = false;
+                respond(pending, view, error);
+            }
+            return;
+        }
+        if (!strcmp(pending.command,"present")) {
+            const char* error = !wall || wall>=pending.expires ? "ACTION_TIMEOUT" :
+                view.scene != expected_scene ? "SCENE_CHANGED" : nullptr;
+            const bool confirmed = !error && !view.mainmenu_extras.present.open;
+            if (error || confirmed) {
+                awaiting = false;
+                respond(pending, view, error);
             }
             return;
         }
@@ -1432,6 +1773,29 @@ Java_org_cocos2dx_lib_AkaineCli73_pollNative(JNIEnv*,jclass) {
             respond(request,view,nullptr);
             return;
         }
+        if (!strncmp(action,"april_fools:",12)) {
+            const int expected = action[12] - '0';
+            if (!checked_core() || cli_ui73::perf_april_fools_get() < 0) {
+                respond(request,view,"APRIL_FOOLS_UNAVAILABLE");
+                return;
+            }
+            if (cli_ui73::perf_april_fools_get() == expected) {
+                respond(request,view,nullptr);
+                return;
+            }
+            monitor_maps::Snapshot memory;
+            Reader reader{memory};
+            pending=request;
+            expected_scene=view.scene;
+            pending_setting=expected;
+            awaiting=true;
+            error=settings_action(action,reader,view.settings_control,view.settings,expected);
+            if (error) {
+                awaiting=false;
+                respond(request,state(),error);
+            }
+            return;
+        }
         const State fresh=state();
         const auto& before=view.settings_control;
         const auto& panel=fresh.settings_control;
@@ -1508,6 +1872,24 @@ Java_org_cocos2dx_lib_AkaineCli73_pollNative(JNIEnv*,jclass) {
             respond(request,view,nullptr);
             return;
         }
+#ifdef AKAINE_SONG_CLI
+        if (strcmp(request.argument,"download") != 0) {
+            const State fresh=state();
+            if (!checked_core() || fresh.scene!=view.scene) {
+                respond(request,fresh,"SYNC_UNAVAILABLE");
+                return;
+            }
+            pending=request;
+            expected_scene=fresh.scene;
+            awaiting=true;
+            error=mainmenu_extras_cli73::act_sync_extra(fresh.mainmenu_extras.sync_extra, request.argument);
+            if (error) {
+                awaiting=false;
+                respond(request,state(),error);
+            }
+            return;
+        }
+#endif
         UiTree tree;
         const State fresh=state(tree);
         if (!checked_core() || !view.sync.can_download || !fresh.sync.can_download ||
@@ -1686,6 +2068,134 @@ Java_org_cocos2dx_lib_AkaineCli73_pollNative(JNIEnv*,jclass) {
     }
 #endif
 #ifdef AKAINE_SONG_CLI
+    if (!error && !strcmp(request.command,"dialog")) {
+        if (!strcmp(request.argument,"status")) {
+            respond(request,view,nullptr);
+            return;
+        }
+        if (!checked_core() || !view.dialog.open) {
+            respond(request,view,"DIALOG_UNAVAILABLE");
+            return;
+        }
+        pending=request;
+        expected_scene=view.scene;
+        pending_dialog_node=view.dialog.node;
+        awaiting=true;
+        error=dialog_cli73::act(view.dialog, request.argument);
+        if (error) {
+            awaiting=false;
+            respond(request,state(),error);
+        }
+        return;
+    }
+    if (!error && !strcmp(request.command,"linkplay")) {
+        const char* arg = request.argument;
+        if (!strcmp(arg,"status") || !strcmp(arg,"chat_history")) {
+            respond(request,view,nullptr);
+            return;
+        }
+        if (!checked_core()) {
+            respond(request,view,"NATIVE_GUARD");
+            return;
+        }
+        if (!strncmp(arg,"select:",7)) {
+            if (!view.selection.valid) { respond(request,view,"WRONG_SCENE"); return; }
+            if (!strcmp(view.selection.song, arg + 7)) { respond(request,view,nullptr); return; }
+            pending=request; expected_scene=view.scene; awaiting=true;
+            monitor_maps::Snapshot memory; Reader reader{memory};
+            error = cli_song_select(reader, view.scene, arg + 7);
+            if (error) { awaiting=false; respond(request,state(),error); }
+            return;
+        }
+        if (!strncmp(arg,"recommend:",10)) {
+            if (!view.selection.valid) { respond(request,view,"WRONG_SCENE"); return; }
+            const char* song_id = arg + 10;
+            pending=request; expected_scene=view.scene; awaiting=true;
+            monitor_maps::Snapshot memory; Reader reader{memory};
+            if (!strcmp(view.selection.song, song_id)) {
+                pending_lp_recommend_selected = true;
+                error = play(reader, cli_song_capture(reader, view.scene), song_id);
+            } else {
+                pending_lp_recommend_selected = false;
+                error = cli_song_select(reader, view.scene, song_id);
+            }
+            if (error) { awaiting=false; respond(request,state(),error); }
+            return;
+        }
+        const bool immediate_click = !strcmp(arg,"ready") || !strcmp(arg,"vote:skip")
+            || (!strncmp(arg,"vote:",5) && arg[5] >= '0' && arg[5] <= '3');
+        pending=request; expected_scene=view.scene; awaiting=true;
+        pending_lp_sticker_idx = (!strncmp(arg,"sticker:",8) && arg[8] >= '0' && arg[8] <= '4') ? (arg[8] - '0') : -1;
+        pending_lp_was_active = view.linkplay.active;
+        pending_lp_quit_clicked = (view.linkplay.quit_button != 0 && view.linkplay.leave_button == view.linkplay.quit_button);
+        bool immediate_done = false;
+        monitor_maps::Snapshot memory; Reader reader{memory};
+        error = linkplay_cli73::act(reader, view.linkplay, arg, &immediate_done);
+        if (error || immediate_done || immediate_click) {
+            awaiting = false;
+            respond(request, state(), error);
+        }
+        return;
+    }
+    if (!error && !strcmp(request.command,"song_extra")) {
+        const char* arg = request.argument;
+        if (!strcmp(arg,"leaderboard:status")) {
+            respond(request,view,nullptr);
+            return;
+        }
+        if (!checked_core() || !view.song_extras.available) {
+            respond(request,view,"WRONG_SCENE");
+            return;
+        }
+        pending=request; expected_scene=view.scene; awaiting=true;
+        snprintf(pending_song_before, sizeof(pending_song_before), "%s", view.selection.song);
+        snprintf(pending_lb_tab, sizeof(pending_lb_tab), "%s",
+            view.song_extras.leaderboard_tab ? view.song_extras.leaderboard_tab : "");
+        pending_lb_clicks = 1;
+        bool immediate_done = false;
+        error = song_extras_cli73::act(view.song_extras, arg, &immediate_done);
+        if (error || immediate_done) {
+            awaiting = false;
+            respond(request, state(), error);
+        }
+        return;
+    }
+    if (!error && !strcmp(request.command,"profile")) {
+        if (!strcmp(request.argument,"status")) { respond(request,view,nullptr); return; }
+        if (!checked_core() || !view.mainmenu_extras.profile.available) {
+            respond(request,view,"PROFILE_UNAVAILABLE"); return;
+        }
+        pending=request; expected_scene=view.scene; awaiting=true;
+        bool immediate_done = false;
+        error = mainmenu_extras_cli73::act_profile(view.mainmenu_extras.profile, request.argument, &immediate_done);
+        if (error || immediate_done) { awaiting=false; respond(request,state(),error); }
+        return;
+    }
+    if (!error && !strcmp(request.command,"friends")) {
+        if (!strcmp(request.argument,"status")) { respond(request,view,nullptr); return; }
+        if (!checked_core() || !view.mainmenu_extras.friends.available) {
+            respond(request,view,"FRIENDS_UNAVAILABLE"); return;
+        }
+        pending=request; expected_scene=view.scene; awaiting=true;
+        pending_friends_count = view.mainmenu_extras.friends.count;
+        pending_friends_add_submitted = view.mainmenu_extras.friends.add_dialog_open;
+        bool immediate_done = false;
+        monitor_maps::Snapshot memory; Reader reader{memory};
+        error = mainmenu_extras_cli73::act_friends(reader, view.mainmenu_extras.friends, request.argument, &immediate_done);
+        if (error || immediate_done) { awaiting=false; respond(request,state(),error); }
+        return;
+    }
+    if (!error && !strcmp(request.command,"present")) {
+        if (!strcmp(request.argument,"status")) { respond(request,view,nullptr); return; }
+        if (!checked_core() || !view.mainmenu_extras.present.available) {
+            respond(request,view,"PRESENT_UNAVAILABLE"); return;
+        }
+        pending=request; expected_scene=view.scene; awaiting=true;
+        bool immediate_done = false;
+        error = mainmenu_extras_cli73::act_present(view.mainmenu_extras.present, request.argument, &immediate_done);
+        if (error || immediate_done) { awaiting=false; respond(request,state(),error); }
+        return;
+    }
     if (!error && is_song_command(request.command)) {
         if (!checked_core() || view.blocked || !view.selection.valid) {
             respond(request,view,"WRONG_SCENE");

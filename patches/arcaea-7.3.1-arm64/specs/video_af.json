@@ -23,6 +23,24 @@
       "target_binary": "libcocos2dcpp.so",
       "kind": "instruction_site",
       "severity": "critical"
+    },
+    {
+      "id": "video_af.af_settings_branch",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "instruction_site",
+      "severity": "critical"
+    },
+    {
+      "id": "video_af.af_settings_title",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "rodata_string",
+      "severity": "critical"
+    },
+    {
+      "id": "video_af.af_settings_desc",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "rodata_string",
+      "severity": "critical"
     }
   ],
   "mailboxes": [],
@@ -69,6 +87,30 @@
       "trampoline_template": "gates/video_bga_gates.S",
       "section_name": ".qa_video_bga",
       "entry_symbol": "load_video_bg_path_gate"
+    },
+    {
+      "id": "video_af.op_af_settings_always_online",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "video_af.af_settings_branch",
+      "before_hex": "c02646f9",
+      "after_hex": "06000014"
+    },
+    {
+      "id": "video_af.op_af_settings_title",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "video_af.af_settings_title",
+      "before_hex": "5374616d696e61204e6f74696669636174696f6e00",
+      "after_hex": "417072696c20466f6f6c7300000000000000000000"
+    },
+    {
+      "id": "video_af.op_af_settings_desc",
+      "target_binary": "libcocos2dcpp.so",
+      "kind": "direct_bytes",
+      "site_symbol": "video_af.af_settings_desc",
+      "before_hex": "526563656976652061206e6f74696669636174696f6e0a7768656e207374616d696e612069732066756c6c00",
+      "after_hex": "506c617920417072696c20466f6f6c73206368617274730a696e20737570706f7274656420736f6e67730000"
     }
   ],
   "pin_windows": []

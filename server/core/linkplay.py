@@ -312,6 +312,27 @@ class RemoteMultiPlayer:
 
         return self.data_recv['data']
 
+    def chat_send(self, token: int, text: str, since: int = 0) -> dict:
+        self.data_swap({
+            'endpoint': 'chat_send',
+            'data': {
+                'token': int(token),
+                'text': text,
+                'since': max(0, int(since)),
+            }
+        })
+        return self.data_recv['data']
+
+    def chat_poll(self, token: int, since: int = 0) -> dict:
+        self.data_swap({
+            'endpoint': 'chat_poll',
+            'data': {
+                'token': int(token),
+                'since': max(0, int(since)),
+            }
+        })
+        return self.data_recv['data']
+
 
 class MatchStore:
 

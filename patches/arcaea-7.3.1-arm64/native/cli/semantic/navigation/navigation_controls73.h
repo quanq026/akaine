@@ -57,7 +57,9 @@ inline View inspect(Reader& h, Address scene, const char* klass, const UiTree& t
     if (!h.readable(scene, 0x1c2)) { view.reason = "unavailable"; return view; }
     view.scene_type = h.get<Address>(scene);
     if (!strcmp(klass, "15SongSelectScene") && view.scene_type == module.base + 0x1b73dd0) view.kind = SongSelect;
-    else if (!strcmp(klass, "21NormalGameResultScene") && view.scene_type == module.base + 0x1c08008) view.kind = Result;
+    else if ((!strcmp(klass, "21NormalGameResultScene") && view.scene_type == module.base + 0x1c08008)
+             || (!strcmp(klass, "23LinkPlayGameResultScene") && view.scene_type == module.base + 0x1ba86c8)
+             || (!strcmp(klass, "31ParallelLinkPlayGameResultScene") && view.scene_type == module.base + 0x1bfa7c8)) view.kind = Result;
     else if (!strcmp(klass, "9GameScene") && view.scene_type == module.base + 0x1bf4d50) view.kind = Gameplay;
     if (view.kind == Unsupported) return view;
     view.reason = "native_guard";
@@ -78,17 +80,27 @@ inline View inspect(Reader& h, Address scene, const char* klass, const UiTree& t
         if (!h.readable(chart, 0x54) || !cli_song_id(h, chart + 0x38, view.song)) return view;
         view.difficulty = h.get<int>(chart + 0x50);
         if (view.difficulty < 0 || view.difficulty > 4) return view;
-        auto next = button(h, tree, h.get<Address>(scene + 0x388), scene, 0x1b2a408, 0xf9d58c);
-        if (next.node && (!h.readable(next.closure, 0x20)
-            || h.get<unsigned char>(next.closure + 0x10) > 1 || h.get<unsigned char>(next.closure + 0x11) > 1
-            || h.get<Address>(next.closure + 0x18) != h.get<Address>(view.model + 0x18))) next = {};
-        if (next.node) {
-            next.argument = h.get<Address>(next.closure + 0x18);
-            next.flags = unsigned(h.get<unsigned char>(next.closure + 0x10))
-                | unsigned(h.get<unsigned char>(next.closure + 0x11)) << 1;
+        if (view.scene_type == module.base + 0x1c08008) {
+            auto next = button(h, tree, h.get<Address>(scene + 0x388), scene, 0x1b2a408, 0xf9d58c);
+            if (next.node && (!h.readable(next.closure, 0x20)
+                || h.get<unsigned char>(next.closure + 0x10) > 1 || h.get<unsigned char>(next.closure + 0x11) > 1
+                || h.get<Address>(next.closure + 0x18) != h.get<Address>(view.model + 0x18))) next = {};
+            if (next.node) {
+                next.argument = h.get<Address>(next.closure + 0x18);
+                next.flags = unsigned(h.get<unsigned char>(next.closure + 0x10))
+                    | unsigned(h.get<unsigned char>(next.closure + 0x11)) << 1;
+            }
+            view.actions[Continue] = next; view.actions[Back] = next;
+            view.actions[Retry] = button(h, tree, h.get<Address>(scene + 0x3a8), scene, 0x1ba2f80, 0xc46250);
+        } else {
+            // LinkPlayGameResultScene / ParallelLinkPlayGameResultScene share Results.csb nextButton
+            const Address lp_next = cli_ui73::find_button_in_subtree(h, tree, scene, "nextButton");
+            if (lp_next) {
+                Binding b{lp_next, 0, 0, 0, 0};
+                view.actions[Continue] = b;
+                view.actions[Back] = b;
+            }
         }
-        view.actions[Continue] = next; view.actions[Back] = next;
-        view.actions[Retry] = button(h, tree, h.get<Address>(scene + 0x3a8), scene, 0x1ba2f80, 0xc46250);
     } else {
         if (!h.readable(scene, 0x4b1)) return view;
         const auto paused = h.get<unsigned char>(scene + 0x4b0);

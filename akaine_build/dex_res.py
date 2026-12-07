@@ -817,6 +817,9 @@ def _process_dex3(
             if not _is_dex1_target(dest_rel):
                 tpl = Path(mod.smali_template)
                 templates.append((tpl if tpl.is_absolute() else (patch_root / tpl), dest_rel))
+        if spec.id == "perf_120fps":
+            for extra in sorted((patch_root / "smali").glob("AkaineLinkPlayChat73*.smali")):
+                templates.append((extra, f"org/cocos2dx/lib/{extra.name}"))
         if mod and mod.smali_hooks:
             for h in mod.smali_hooks:
                 if not _is_dex1_target(h.upstream_class):

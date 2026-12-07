@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import logging
+import re
 import secrets
 from base64 import b64decode, b64encode
 from os import urandom
 from threading import RLock
-from time import time
+from time import monotonic, time
 
 try:
     from .config import Config
@@ -17,6 +18,29 @@ from .udp_sender import CommandSender
 _UPPER = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ'
 _DIGITS = '0123456789'
 _SHARE_CHARSET = 'abcdefghijklmnopqrstuvwxyz0123456789'
+_CHAT_MAX_LEN = 80
+_CHAT_MAX_MESSAGES = 32
+_CHAT_POLL_LIMIT = 20
+_CHAT_COOLDOWN_SEC = 0.6
+_SPACES_RE = re.compile(r' +')
+
+
+def sanitize_chat_text(raw) -> str:
+    if not isinstance(raw, str):
+        return ''
+    chars = []
+    for ch in raw:
+        if ch in ('\r', '\n', '\t'):
+            chars.append(' ')
+        else:
+            code = ord(ch)
+            if code < 32 or (0x7f <= code <= 0x9f):
+                continue
+            chars.append(ch)
+    cleaned = _SPACES_RE.sub(' ', ''.join(chars)).strip()
+    if not (1 <= len(cleaned) <= _CHAT_MAX_LEN):
+        return ''
+    return cleaned
 
 
 class Store:
@@ -91,6 +115,9 @@ def clear_room(room: Room) -> None:
         if Store.share_token_dict.get(share_token) is room:
             del Store.share_token_dict[share_token]
 
+        room.chat_messages.clear()
+        room.chat_last_send.clear()
+
         stale_tokens = [
             tok for tok, entry in Store.link_play_data.items()
             if entry.get('room') is room
@@ -151,7 +178,9 @@ class TCPRouter:
         'update_room',
         'get_rooms',
         'select_room',
-        'get_match_rooms'
+        'get_match_rooms',
+        'chat_send',
+        'chat_poll',
     }
 
     def __init__(self, raw_data: 'dict | list'):
@@ -441,3 +470,79 @@ class TCPRouter:
             'amount': n,
             'rooms': rooms
         }
+
+    def chat_send(self) -> 'dict | int':
+        try:
+            token = int(self.data['token'])
+        except (KeyError, TypeError, ValueError):
+            return 108
+        try:
+            since = max(0, int(self.data.get('since', 0)))
+        except (TypeError, ValueError):
+            since = 0
+
+        with Store.lock:
+            entry = Store.link_play_data.get(token)
+            if entry is None:
+                return 108
+            room: Room = entry['room']
+            idx: int = entry['player_index']
+            player = room.players[idx]
+            if player.player_id == 0 or player.player_id != entry.get('player_id'):
+                return 108
+
+            clean_text = sanitize_chat_text(self.data.get('text'))
+            if not clean_text:
+                return 1298
+
+            now_mono = monotonic()
+            last_send = room.chat_last_send.get(player.player_id)
+            if last_send is not None and (now_mono - last_send) < _CHAT_COOLDOWN_SEC:
+                return 1299
+            room.chat_last_send[player.player_id] = now_mono
+
+            room.chat_seq += 1
+            room.chat_messages.append({
+                'seq': room.chat_seq,
+                'playerIndex': idx,
+                'playerId': str(player.player_id),
+                'name': player.name,
+                'text': clean_text,
+                'ts': int(time() * 1000),
+            })
+            if len(room.chat_messages) > _CHAT_MAX_MESSAGES:
+                del room.chat_messages[:-_CHAT_MAX_MESSAGES]
+
+            return {
+                'roomCode': room.room_code,
+                'roomState': room.state,
+                'seq': room.chat_seq,
+                'messages': [m for m in room.chat_messages if m['seq'] > since][-_CHAT_POLL_LIMIT:],
+            }
+
+    def chat_poll(self) -> 'dict | int':
+        try:
+            token = int(self.data['token'])
+        except (KeyError, TypeError, ValueError):
+            return 108
+        try:
+            since = max(0, int(self.data.get('since', 0)))
+        except (TypeError, ValueError):
+            since = 0
+
+        with Store.lock:
+            entry = Store.link_play_data.get(token)
+            if entry is None:
+                return 108
+            room: Room = entry['room']
+            idx: int = entry['player_index']
+            player = room.players[idx]
+            if player.player_id == 0 or player.player_id != entry.get('player_id'):
+                return 108
+
+            return {
+                'roomCode': room.room_code,
+                'roomState': room.state,
+                'seq': room.chat_seq,
+                'messages': [m for m in room.chat_messages if m['seq'] > since][-_CHAT_POLL_LIMIT:],
+            }

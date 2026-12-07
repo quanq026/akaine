@@ -6,11 +6,26 @@
 namespace settings_panel_cli {
 struct Control { Address node = 0, setter = 0, getter = 0; int current = 0; };
 struct FpsControl { Address node = 0, setter = 0, getter = 0, button = 0, button_callback = 0; int current = -1; };
+struct ToggleControl { Address node = 0, setter = 0; int current = -1; int count = 0; };
+enum ExtraToggleId {
+    ET_PureLateEarly = 0,
+    ET_ShowPotential,
+    ET_SkillDisplay,
+    ET_PauseType,
+    ET_AudioPreset,
+    ET_Colorblind,
+    ET_FrPmIndicator,
+    ET_LateEarlyPos,
+    ET_LowRes,
+    ET_ShowTouches,
+    ET_Count
+};
 struct View {
     Address scene = 0, topbar = 0, panel = 0, open_button = 0, open_callback = 0;
     Address close_button = 0, close_callback = 0, delegate_type = 0, delegate_invoke = 0;
-    Control note_speed, offset;
+    Control note_speed, offset, note_volume;
     FpsControl high_framerate;
+    ToggleControl toggles[ET_Count] = {};
     bool available = false, blocked = true;
     const char* reason = "wrong_scene";
 };
@@ -163,6 +178,49 @@ inline View inspect(Reader& h, Address scene, const UiTree& tree) {
             if (fps_control(h, node, result.panel, candidate)) {
                 if (result.high_framerate.node) { result.reason = "ambiguous_fps"; result.blocked = true; return result; }
                 result.high_framerate = candidate;
+                continue;
+            }
+            // Match all additional SettingsLayerV2TextToggle rows by verified setter closure vtable.
+            if (h.readable(node, 0x5b0) && h.get<unsigned char>(node + 0x1c0) == 1
+                && h.get<unsigned char>(node + 0x1c1) == 1 && reaches(h, node, result.panel)) {
+                const Address setter = h.get<Address>(node + 0x550);
+                const Address begin = h.get<Address>(node + 0x598), end = h.get<Address>(node + 0x5a0);
+                const int cur = h.get<int>(node + 0x590);
+                const int cnt = (begin && end >= begin && (end - begin) % 24 == 0 && (end - begin) <= 240)
+                    ? int((end - begin) / 24) : 0;
+                if (setter && cnt >= 2 && cur >= 0 && cur < cnt && h.readable(setter, 8)) {
+                    const Address svt = h.get<Address>(setter);
+                    constexpr struct { ExtraToggleId id; Address vt; } kMap[ET_Count] = {
+                        {ET_PureLateEarly, 0x1bcfac0},
+                        {ET_ShowPotential, 0x1b768c8},
+                        {ET_SkillDisplay, 0x1b75e78},
+                        {ET_PauseType, 0x1c264b0},
+                        {ET_AudioPreset, 0x1bf4530},
+                        {ET_Colorblind, 0x1c0d768},
+                        {ET_FrPmIndicator, 0x1b43eb8},
+                        {ET_LateEarlyPos, 0x1be3360},
+                        {ET_LowRes, 0x1bd9198},
+                        {ET_ShowTouches, 0x1b44ab8},
+                    };
+                    for (const auto& entry : kMap) {
+                        if (svt == module.base + entry.vt) {
+                            result.toggles[entry.id] = {node, setter, cur, cnt};
+                            break;
+                        }
+                    }
+                }
+            }
+            continue;
+        }
+        if (vt == module.base + 0x1bca9c8 && h.readable(node, 0x5b8)
+            && h.get<unsigned char>(node + 0x1c0) == 1 && h.get<unsigned char>(node + 0x1c1) == 1
+            && reaches(h, node, result.panel)) {
+            const Address setter = h.get<Address>(node + 0x560), getter = h.get<Address>(node + 0x590);
+            const int val = h.get<int>(node + 0x5a0);
+            if (callback(h, setter, 0x1b9a588, result.panel, 0x127c03c)
+                && callback(h, getter, 0x1b7a550, result.panel, 0x7e7db0)
+                && val >= 0 && val <= 200) {
+                result.note_volume = {node, setter, getter, val};
             }
             continue;
         }
@@ -237,6 +295,30 @@ inline const char* set_fps(Reader& h, const View& view, int enabled, int prefere
     host.call<void>(0x180d76c, current.button);
     return host.fault ? "NATIVE_GUARD" : nullptr;
 }
+inline const char* set_note_volume(Reader& h, const View& view, int volume) {
+    if (volume < 0 || volume > 200 || (volume % 10) != 0) return "SETTING_RANGE";
+    if (!view.available || view.blocked || view.reason || !view.panel || !view.note_volume.node) return "SETTING_UNAVAILABLE";
+    if (h.get<Address>(view.panel + 0x148) != view.scene || !pins() || h.fault) return "NATIVE_GUARD";
+    if (view.note_volume.current == volume) return nullptr;
+    if (!cli_dispatch_allowed()) return "EXPIRED";
+    OfficialHost host;
+    host.call<void>(0x127c03c, view.note_volume.setter, Address(&volume));
+    if (!host.fault) host.call<void>(0x18845e4, view.note_volume.node);
+    return host.fault ? "NATIVE_GUARD" : nullptr;
+}
+inline const char* set_toggle(Reader& h, const View& view, ExtraToggleId id, int native_idx) {
+    if (id < 0 || id >= ET_Count) return "SETTING_UNAVAILABLE";
+    const auto& ctl = view.toggles[id];
+    if (!view.available || view.blocked || view.reason || !view.panel || !ctl.node) return "SETTING_UNAVAILABLE";
+    if (native_idx < 0 || native_idx >= ctl.count) return "SETTING_RANGE";
+    if (h.get<Address>(view.panel + 0x148) != view.scene || h.fault) return "NATIVE_GUARD";
+    if (ctl.current == native_idx) return nullptr;
+    if (!cli_dispatch_allowed()) return "EXPIRED";
+    OfficialHost host;
+    // Verified SettingsLayerV2TextToggle::setIndex (0x173496c): invokes setter, persists, refreshes label.
+    host.call<void>(0x173496c, ctl.node, native_idx);
+    return host.fault ? "NATIVE_GUARD" : nullptr;
+}
 inline void write_state(Json& json, const View& view) {
     json.add("{\"available\":"); json.add(view.available ? "true" : "false");
     json.add(",\"reason\":"); if (view.reason) json.string(view.reason); else json.add("null");
@@ -246,7 +328,29 @@ inline void write_state(Json& json, const View& view) {
     json.add(",\"can_set_note_speed\":"); json.add(view.note_speed.node && !view.blocked && !view.reason ? "true" : "false");
     json.add(",\"can_set_offset\":"); json.add(view.offset.node && !view.blocked && !view.reason ? "true" : "false");
     json.add(",\"can_set_high_framerate\":"); json.add(view.high_framerate.node && !view.blocked && !view.reason ? "true" : "false");
-    json.add("}");
+    json.add(",\"can_set_note_volume\":"); json.add(view.note_volume.node && !view.blocked && !view.reason ? "true" : "false");
+    json.add(",\"controls\":{");
+    auto emit_int = [&](const char* k, int val, bool ok, bool comma) {
+        if (comma) json.add(",");
+        json.string(k); json.add(":");
+        if (!ok) json.add("null");
+        else { char n[24]; snprintf(n, sizeof(n), "%d", val); json.add(n); }
+    };
+    const int af = cli_ui73::perf_april_fools_get();
+    emit_int("april_fools", af, af >= 0, false);
+    emit_int("note_volume", view.note_volume.current, view.note_volume.node != 0, true);
+    emit_int("pure_late_early", view.toggles[ET_PureLateEarly].current, view.toggles[ET_PureLateEarly].node != 0, true);
+    // Show Potential native index 0=Enabled, 1=Disabled -> report logical 1=on, 0=off
+    emit_int("show_potential", view.toggles[ET_ShowPotential].current == 0 ? 1 : 0, view.toggles[ET_ShowPotential].node != 0, true);
+    emit_int("skill_display", view.toggles[ET_SkillDisplay].current, view.toggles[ET_SkillDisplay].node != 0, true);
+    emit_int("pause_type", view.toggles[ET_PauseType].current, view.toggles[ET_PauseType].node != 0, true);
+    emit_int("audio_preset", view.toggles[ET_AudioPreset].current, view.toggles[ET_AudioPreset].node != 0, true);
+    emit_int("colorblind", view.toggles[ET_Colorblind].current, view.toggles[ET_Colorblind].node != 0, true);
+    emit_int("fr_pm_indicator", view.toggles[ET_FrPmIndicator].current, view.toggles[ET_FrPmIndicator].node != 0, true);
+    emit_int("late_early_pos", view.toggles[ET_LateEarlyPos].current, view.toggles[ET_LateEarlyPos].node != 0, true);
+    emit_int("low_res", view.toggles[ET_LowRes].current, view.toggles[ET_LowRes].node != 0, true);
+    emit_int("show_touches", view.toggles[ET_ShowTouches].current, view.toggles[ET_ShowTouches].node != 0, true);
+    json.add("}}");
 }
 } // namespace settings_panel_cli
 

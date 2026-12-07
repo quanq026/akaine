@@ -250,6 +250,10 @@ class Room:
 
         self.next_state_timestamp = 0
 
+        self.chat_seq: int = 0
+        self.chat_messages: list[dict] = []
+        self.chat_last_send: dict[int, float] = {}
+
     @property
     def state(self) -> int:
         return self._state
@@ -401,6 +405,7 @@ class Room:
             f'Player `{player.name}` leaves room `{self.room_code}`')
 
         self.players[player_index].online = 0
+        self.chat_last_send.pop(player.player_id, None)
         self.players[player_index] = Player(player_index)
         self.update_song_unlock()
 

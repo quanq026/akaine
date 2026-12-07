@@ -1,3 +1,4 @@
+#include <dlfcn.h>
 #include "bounds.h"
 using anomaly_monitor::Size;
 using anomaly_monitor::same_bytes;
@@ -64,9 +65,19 @@ const char* play(Reader& reader,const CliSongState& selection,const char* expect
     const Address delegate = reader.get<Address>(selection.access+0x18);
     Address invoke=0;
     const Address slot=core+song_delegate_type+0x30;
+    using FnPerfThunkPtr = void* (*)();
+    Address perf_invoke = 0;
+    void* perf_handle = dlopen("libakaine_perf73.so", RTLD_NOW | RTLD_NOLOAD);
+    void* sym = perf_handle ? dlsym(perf_handle, "akaine_perf73_song_selected_thunk_ptr") : nullptr;
+    if (!sym) sym = dlsym(RTLD_DEFAULT, "akaine_perf73_song_selected_thunk_ptr");
+    if (sym) {
+        perf_invoke = reinterpret_cast<Address>(reinterpret_cast<FnPerfThunkPtr>(sym)());
+    }
     if (delegate!=selection.scene+0x308 || reader.get<Address>(delegate)!=core+song_delegate_type
-        || !static_readable(slot,sizeof(Address)) || !read(reader.memory,slot,invoke)
-        || invoke!=core+song_selected_thunk || reader.fault) return "NATIVE_GUARD";
+        || !static_readable(slot,sizeof(Address)) || !read(reader.memory,slot,invoke)) return "NATIVE_GUARD";
+    const bool valid_invoke = (invoke == core+song_selected_thunk) || (perf_invoke != 0 && invoke == perf_invoke);
+    if (!valid_invoke || reader.fault)
+        return "NATIVE_GUARD";
     if (!cli_dispatch_allowed()) return "EXPIRED";
     target_difficulty = int(difficulty);
     OfficialHost call;

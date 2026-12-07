@@ -814,6 +814,18 @@
       "target_binary": "libcocos2dcpp.so",
       "va": "0x1c4a868"
     },
+    "video_af.af_settings_branch": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x11b75f4"
+    },
+    "video_af.af_settings_desc": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x5aa1b2"
+    },
+    "video_af.af_settings_title": {
+      "target_binary": "libcocos2dcpp.so",
+      "va": "0x5608dc"
+    },
     "video_af.aprilfools_hook": {
       "target_binary": "libcocos2dcpp.so",
       "va": "0x1816c00"

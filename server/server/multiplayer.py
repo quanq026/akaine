@@ -19,6 +19,9 @@ bp = Blueprint('multiplayer', __name__, url_prefix='/multiplayer')
 
 _room_action_limiter = ArcLimiter('20/minute', 'linkplay_room_action')
 _room_poll_limiter = ArcLimiter('60/minute', 'linkplay_room_poll')
+_chat_send_limiter = ArcLimiter('45/minute', 'linkplay_chat_send')
+_chat_poll_limiter = ArcLimiter('180/minute', 'linkplay_chat_poll')
+_chat_ip_limiter = ArcLimiter('60/minute', 'linkplay_chat_ip')
 
 _ROOM_CODE_RE = re.compile(r'^[A-Za-z0-9]{6}$')
 _SHARE_TOKEN_RE = re.compile(r'^[A-Za-z0-9]{10}$')
@@ -62,6 +65,29 @@ def _validate_share_token(share_token) -> str:
 
 def _display_endpoint() -> str:
     return request.host.split(':')[0] if Config.LINKPLAY_DISPLAY_HOST == '' else Config.LINKPLAY_DISPLAY_HOST
+
+
+def _client_ip() -> str:
+    return request.remote_addr or 'unknown'
+
+
+def _parse_chat_token(payload: dict) -> int:
+    raw_token = payload.get('token')
+    try:
+        token = int(raw_token)
+    except (TypeError, ValueError) as e:
+        raise ArcError('Invalid token.', 108, status=400) from e
+    if not (1 <= token < (1 << 63)):
+        raise ArcError('Invalid token.', 108, status=400)
+    return token
+
+
+def _parse_chat_since(payload: dict) -> int:
+    raw_since = payload.get('since', 0)
+    try:
+        return max(0, int(raw_since))
+    except (TypeError, ValueError) as e:
+        raise ArcError('Invalid since.', status=400) from e
 
 
 @bp.route('/me/room/create', methods=['POST'])
@@ -245,3 +271,45 @@ def matchmaking_leave(user_id):
     MatchStore().clear_player(user_id)
 
     return success_return({})
+
+
+@bp.route('/chat/send', methods=['POST'])
+@arc_try
+def chat_send():
+    _require_linkplay_enabled()
+    if not _chat_ip_limiter.hit(_client_ip()):
+        raise RateLimit('Too many Link Play chat requests.', status=429)
+    payload = _require_json_dict()
+    token = _parse_chat_token(payload)
+    since = _parse_chat_since(payload)
+    text = payload.get('text')
+    if not isinstance(text, str):
+        raise ArcError('Invalid chat message.', 1298, status=400)
+    if not _chat_send_limiter.hit(str(token)):
+        raise RateLimit('Too many Link Play chat messages.', status=429)
+
+    data = RemoteMultiPlayer().chat_send(token, text, since)
+    return success_return(data)
+
+
+@bp.route('/chat/poll', methods=['POST'])
+@arc_try
+def chat_poll():
+    _require_linkplay_enabled()
+    payload = _require_json_dict()
+    try:
+        token = _parse_chat_token(payload)
+    except ArcError:
+        _chat_ip_limiter.hit(_client_ip())
+        raise
+    since = _parse_chat_since(payload)
+    if not _chat_poll_limiter.hit(str(token)):
+        raise RateLimit('Too many Link Play chat polls.', status=429)
+
+    try:
+        data = RemoteMultiPlayer().chat_poll(token, since)
+    except ArcError as e:
+        if e.error_code == 108 and not _chat_ip_limiter.hit(_client_ip()):
+            raise RateLimit('Too many Link Play chat requests.', status=429) from e
+        raise
+    return success_return(data)

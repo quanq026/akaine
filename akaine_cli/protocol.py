@@ -3,6 +3,7 @@ from . import catalogue
 import re
 from .contracts import (
     ACCOUNT_ERRORS,
+    APRIL_FOOLS_TARGETS,
     CliError,
     GUIDE_ACTIONS,
     GUIDE_FIELDS,
@@ -308,6 +309,10 @@ def validate_domain_response(state, command, argument, application_version=catal
                 or control.get("reason") is not None and not isinstance(control["reason"], str)):
             raise CliError("PROTOCOL_ERROR", "Native settings control state is malformed.")
         if argument != "status":
+            if argument.startswith("april_fools:"):
+                if type(state.get("april_fools")) is not bool or state["april_fools"] != (argument == "april_fools:1"):
+                    raise CliError("PROTOCOL_ERROR", "Native April Fools setting did not confirm the requested value.")
+                return
             if not control["available"] or control.get("reason") is not None:
                 raise CliError("PROTOCOL_ERROR", "Native settings control did not finish the requested operation.")
             if argument in ("open", "close"):
@@ -320,13 +325,19 @@ def validate_domain_response(state, command, argument, application_version=catal
                         or type(value.get("high_framerate_v2")) is not bool
                         or value["high_framerate_v2"] != (argument == "fps:1")):
                     raise CliError("PROTOCOL_ERROR", "Native frame-rate setting did not confirm the requested value.")
-            else:
+            elif argument.startswith(("speed:", "offset:")):
                 speed = argument.startswith("speed:")
                 key = "highspeed_int" if speed else "active_offset_ms"
                 if (not value["available"] or not value["panel_open"] or not control["open"]
                         or not control["can_set_note_speed" if speed else "can_set_offset"]
                         or type(value.get(key)) is not int or value[key] != int(argument.split(":", 1)[1])):
                     raise CliError("PROTOCOL_ERROR", "Native setting did not confirm the requested persisted value.")
+            else:
+                key, raw_val = argument.split(":", 1)
+                controls_map = control.get("controls")
+                if (not control["open"] or not isinstance(controls_map, dict)
+                        or type(controls_map.get(key)) is not int or controls_map[key] != int(raw_val)):
+                    raise CliError("PROTOCOL_ERROR", f"Native setting {key} did not confirm the requested value.")
     elif command == "filter":
         value = state.get("filter")
         if (not isinstance(value, dict) or any(type(value.get(key)) is not bool for key in ("valid", "open", "ready"))
@@ -406,19 +417,76 @@ def validate_domain_response(state, command, argument, application_version=catal
                 or ui.get("overlay_scan_complete") is not True or ui.get("reason") is not None):
             raise CliError("PROTOCOL_ERROR", "Native preplay UI did not return to the requested song selection.")
     elif command == "play":
+        allowed_songs = {argument}
+        if state.get("april_fools") is True and argument in APRIL_FOOLS_TARGETS:
+            allowed_songs.add(APRIL_FOOLS_TARGETS[argument])
         if (state.get("gameplay") is not True or state.get("screen") != "gameplay"
-                or state.get("song_id") != argument or type(state.get("difficulty")) is not int
+                or state.get("song_id") not in allowed_songs or type(state.get("difficulty")) is not int
                 or not 0 <= state["difficulty"] <= 4):
             raise CliError("PROTOCOL_ERROR", "Native response did not confirm gameplay for the requested song.")
     elif command == "sync":
         sync = state.get("sync")
-        if (not isinstance(sync, dict) or set(sync) != {"phase", "error_code", "download_only", "can_download"}
-                or sync["phase"] not in ("unavailable", "ready", "fetching", "applying", "success", "failed")
+        legacy_keys = {"phase", "error_code", "download_only", "can_download"}
+        extended_keys = legacy_keys | {"can_upload", "conflict_open", "can_resolve_local", "can_resolve_server"}
+        if not isinstance(sync, dict) or set(sync) not in (legacy_keys, extended_keys):
+            raise CliError("PROTOCOL_ERROR", "Cloud Sync response does not match its public status contract.")
+        is_extended = set(sync) == extended_keys
+        valid_phases = ("unavailable", "ready", "fetching", "applying", "success", "failed")
+        if is_extended:
+            valid_phases = valid_phases + ("uploading", "conflict")
+        if (sync["phase"] not in valid_phases
                 or sync["error_code"] is not None and (type(sync["error_code"]) is not int or not -2147483648 <= sync["error_code"] <= 2147483647)
-                or sync["download_only"] is not True or type(sync["can_download"]) is not bool):
-            raise CliError("PROTOCOL_ERROR", "Cloud Sync response does not match the download-only public status contract.")
+                or type(sync["can_download"]) is not bool
+                or (not is_extended and sync["download_only"] is not True)
+                or (is_extended and (type(sync["download_only"]) is not bool
+                    or any(type(sync[k]) is not bool for k in ("can_upload", "conflict_open", "can_resolve_local", "can_resolve_server"))))):
+            raise CliError("PROTOCOL_ERROR", "Cloud Sync response does not match its public status contract.")
         if argument == "download" and sync["phase"] != "success":
             raise CliError("PROTOCOL_ERROR", "Native response did not confirm Cloud Sync Download completion.")
+        if argument == "upload":
+            dlg = state.get("dialog")
+            if not is_extended or (not sync["conflict_open"] and not (isinstance(dlg, dict) and dlg.get("open") is True) and sync["phase"] != "success"):
+                raise CliError("PROTOCOL_ERROR", "Native response did not confirm Cloud Sync Upload.")
+        if argument in ("resolve:local", "resolve:server") and (not is_extended or sync["conflict_open"]):
+            raise CliError("PROTOCOL_ERROR", "Native response did not confirm Sync Conflict resolution.")
+    elif command == "dialog":
+        dlg = state.get("dialog")
+        if not isinstance(dlg, dict) or type(dlg.get("open")) is not bool:
+            raise CliError("PROTOCOL_ERROR", "Native dialog state is malformed.")
+    elif command == "linkplay":
+        lp = state.get("linkplay")
+        if not isinstance(lp, dict) or type(lp.get("active")) is not bool or not isinstance(lp.get("stage"), str):
+            raise CliError("PROTOCOL_ERROR", "Native Link Play state is malformed.")
+        if argument == "open" and lp.get("lobby_open") is not True:
+            raise CliError("PROTOCOL_ERROR", "Link Play lobby did not open.")
+        if (argument == "create" or argument.startswith("join:")) and (not lp["active"] or not lp.get("room_code")):
+            raise CliError("PROTOCOL_ERROR", "Link Play room join/create was not confirmed.")
+    elif command == "song_extra":
+        se = state.get("song_extras")
+        if not isinstance(se, dict) or type(se.get("available")) is not bool:
+            raise CliError("PROTOCOL_ERROR", "Native song extras state is malformed.")
+        if argument.startswith("favorite:") and se.get("favorite") is not (argument == "favorite:1"):
+            raise CliError("PROTOCOL_ERROR", "Native favorite toggle was not confirmed.")
+        if argument.startswith("leaderboard:") and argument != "leaderboard:status" and se.get("leaderboard_tab") != argument.split(":", 1)[1]:
+            raise CliError("PROTOCOL_ERROR", "Native leaderboard tab switch was not confirmed.")
+    elif command == "profile":
+        prof = state.get("profile")
+        if not isinstance(prof, dict) or type(prof.get("open")) is not bool:
+            raise CliError("PROTOCOL_ERROR", "Native profile state is malformed.")
+        if argument in ("open", "close") and prof["open"] != (argument == "open"):
+            raise CliError("PROTOCOL_ERROR", "Native profile panel did not reach the requested state.")
+    elif command == "friends":
+        fr = state.get("friends")
+        if not isinstance(fr, dict) or type(fr.get("open")) is not bool or type(fr.get("count")) is not int:
+            raise CliError("PROTOCOL_ERROR", "Native friends state is malformed.")
+        if argument in ("open", "close") and fr["open"] != (argument == "open"):
+            raise CliError("PROTOCOL_ERROR", "Native friends drawer did not reach the requested state.")
+    elif command == "present":
+        pr = state.get("present")
+        if not isinstance(pr, dict) or type(pr.get("open")) is not bool:
+            raise CliError("PROTOCOL_ERROR", "Native present state is malformed.")
+        if argument in ("claim", "close") and pr["open"]:
+            raise CliError("PROTOCOL_ERROR", "Native present dialog did not close.")
     elif command in ("song_select", "difficulty", "sort", "group", "reverse", "pack_select", "pack_close"):
         song = state.get("song_selection")
         if not isinstance(song, dict):

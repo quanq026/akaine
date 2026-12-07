@@ -48,7 +48,33 @@ GUIDE_ACTIONS = {"onboarding_setup", "onboarding_cancel", "onboarding_skip", "ma
 SERIAL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:-]{0,127}\Z")
 
 
-MAX_JSON = 16384
+MAX_JSON = 32768
+
+
+CATEGORY_SECTIONS = {
+    "free": "2",
+    "mainstory": "3",
+    "sidestory": "5",
+    "collab": "6",
+    "variety": "7",
+    "mod": "8",
+}
+
+
+SECTION_CATEGORIES = {section: name for name, section in CATEGORY_SECTIONS.items()}
+
+
+APRIL_FOOLS_TARGETS = {
+    "ignotus": "ignotusafterburn",
+    "redandblue": "redandblueandgreen",
+    "singularity": "singularityvvvip",
+    "dropdead": "overdead",
+    "maliciousmischance": "mismal",
+    "ifi": "ifirmx",
+    "hivemind": "hivemindrmx",
+    "lovelessdress": "lfdyrmx",
+    "unknownlevels": "unknownrmx",
+}
 
 
 LOG_TAGS = ("AkaineAnomalyMonitor:I", "AkaineCLI:I", "AndroidRuntime:E", "libc:F", "DEBUG:F", "*:S")
@@ -60,7 +86,12 @@ NATIVE_SORTS = ("title", "difficulty", "date", "grade", "clear", "artist")
 NATIVE_GROUPS = ("pack", "version", "level", "grade", "clear", "available")
 
 
-DOMAIN_COMMANDS = {"song_select", "difficulty", "sort", "group", "reverse", "pack_select", "pack_close", "character", "account", "sync", "replay", "play", "play_download", "play_guide", "play_set_speed", "filter", "skill", "navigation", "gameplay", "settings", "bundle", "customize"}
+DOMAIN_COMMANDS = {
+    "song_select", "difficulty", "sort", "group", "reverse", "pack_select", "pack_close",
+    "character", "account", "sync", "replay", "play", "play_download", "play_guide",
+    "play_set_speed", "filter", "skill", "navigation", "gameplay", "settings", "bundle",
+    "customize", "linkplay", "dialog", "song_extra", "profile", "friends", "present",
+}
 
 
 ACCOUNT_ERRORS = {
@@ -141,7 +172,7 @@ def domain_argument(command, argument):
     if command == "account":
         return argument in ("status", "open", "login_open", "fill", "submit", "terms_accept", "management_open", "logout")
     if command == "sync":
-        return argument in ("status", "download")
+        return argument in ("status", "download", "upload", "resolve:local", "resolve:server")
     if command == "bundle":
         return argument in ("status", "confirm", "dismiss-error")
     if command == "skill":
@@ -150,14 +181,57 @@ def domain_argument(command, argument):
         return (argument in ("status", "list", "open", "close", "tab:title", "tab:bgm", "tab:scenery", "confirm-download")
                 or argument.startswith("select:") and bool(catalogue.ID.fullmatch(argument[7:])))
     if command == "settings":
-        if argument in ("fps:0", "fps:1"):
+        if argument in ("status", "open", "close", "fps:0", "fps:1",
+                        "april_fools:0", "april_fools:1",
+                        "pure_late_early:0", "pure_late_early:1",
+                        "show_potential:0", "show_potential:1",
+                        "skill_display:0", "skill_display:1",
+                        "audio_preset:0", "audio_preset:1",
+                        "colorblind:0", "colorblind:1",
+                        "low_res:0", "low_res:1"):
             return True
-        if argument in ("status", "open", "close"):
+        if re.fullmatch(r"pause_type:[0-3]", argument):
+            return True
+        if re.fullmatch(r"(?:fr_pm_indicator|late_early_pos|show_touches):[0-2]", argument):
+            return True
+        if re.fullmatch(r"note_volume:(?:0|[1-9]0|1[0-9]0|200)", argument):
             return True
         if re.fullmatch(r"speed:(?:[1-5][0-9]|6[0-5])", argument):
             return True
         return (re.fullmatch(r"offset:(?:0|-?[1-9][0-9]{0,3})", argument) is not None
                 and -2000 <= int(argument[7:]) <= 2000)
+    if command == "linkplay":
+        if argument in ("status", "open", "create", "ready", "leave", "chat_history", "chat_open", "chat_close", "result_continue", "vote:skip"):
+            return True
+        if argument.startswith("join:") and re.fullmatch(r"[A-Za-z0-9]{4,8}", argument[5:]):
+            return True
+        if argument.startswith("select:") and catalogue.ID.fullmatch(argument[7:]):
+            return True
+        if argument.startswith("recommend:") and catalogue.ID.fullmatch(argument[10:]):
+            return True
+        if re.fullmatch(r"vote:[0-3]", argument) or re.fullmatch(r"sticker:[0-4]", argument):
+            return True
+        if argument.startswith("chat_send:") and re.fullmatch(r"[A-Za-z0-9_-]{2,240}", argument[10:]):
+            try:
+                raw = base64.urlsafe_b64decode(argument[10:] + "=" * (-len(argument[10:]) % 4))
+                text = raw.decode("utf-8")
+                return encode_chat(text) == argument
+            except (ValueError, UnicodeError, CliError):
+                return False
+        return False
+    if command == "dialog":
+        return argument in ("status", "dismiss", "confirm", "cancel")
+    if command == "song_extra":
+        return argument in ("favorite:0", "favorite:1", "random", "leaderboard:status",
+                            "leaderboard:global", "leaderboard:friends", "leaderboard:me")
+    if command == "profile":
+        return argument in ("status", "open", "close")
+    if command == "friends":
+        return (argument in ("status", "open", "close")
+                or (argument.startswith("add:") and re.fullmatch(r"[A-Za-z0-9_-]{1,16}", argument[4:]) is not None)
+                or (argument.startswith("delete:") and re.fullmatch(r"(?:0|[1-9][0-9]?)", argument[7:]) is not None))
+    if command == "present":
+        return argument in ("status", "open", "claim", "close")
     if command == "navigation":
         return argument in ("status", "back", "continue", "retry")
     if command == "gameplay":
@@ -188,6 +262,24 @@ def encode_query(query):
     return "query:" + base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
 
 
+def encode_chat(text):
+    if not isinstance(text, str) or not 1 <= len(text) <= 80 or any(ord(ch) < 32 or 127 <= ord(ch) <= 159 for ch in text):
+        raise CliError("ARGUMENT_ERROR", "Chat message must be 1-80 characters without control characters.")
+    try:
+        data = text.encode("utf-8")
+    except UnicodeError:
+        raise CliError("ARGUMENT_ERROR", "Chat message must be valid UTF-8.") from None
+    if not 1 <= len(data) <= 180:
+        raise CliError("ARGUMENT_ERROR", "Chat message must contain 1-180 UTF-8 bytes.")
+    return "chat_send:" + base64.urlsafe_b64encode(data).decode("ascii").rstrip("=")
+
+
+def note_volume_argument(text):
+    if not re.fullmatch(r"(?:0|[1-9]0|1[0-9]0|200)", text):
+        raise CliError("ARGUMENT_ERROR", "Note volume must be 0-200 in steps of 10.")
+    return str(int(text))
+
+
 def note_speed_argument(text):
     if not re.fullmatch(r"(?:[1-5](?:\.[0-9])?|6(?:\.[0-5])?)", text):
         raise CliError("ARGUMENT_ERROR", "Note speed must be 1.0-6.5 in steps of 0.1.")
@@ -205,8 +297,11 @@ def mutation(command, argument):
     return (command == "category" or command == "ui" and argument != "list"
             or command in DOMAIN_COMMANDS and (command, argument) not in
             (("character", "status"), ("character", "list"), ("account", "status"), ("sync", "status"),
-             ("filter", "status"), ("skill", "status"), ("navigation", "status"), ("gameplay", "status"), ("settings", "status"), ("bundle", "status"),
-             ("customize", "status"), ("customize", "list")))
+             ("filter", "status"), ("skill", "status"), ("navigation", "status"), ("gameplay", "status"),
+             ("settings", "status"), ("bundle", "status"), ("customize", "status"), ("customize", "list"),
+             ("linkplay", "status"), ("linkplay", "chat_history"), ("dialog", "status"),
+             ("song_extra", "leaderboard:status"), ("profile", "status"),
+             ("friends", "status"), ("present", "status")))
 
 
 def credential_bytes(value):

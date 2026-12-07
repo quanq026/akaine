@@ -126,12 +126,19 @@ inline View inspect(Reader& h, Address scene, const UiTree& tree) {
     pthread_mutex_unlock(&state.mutex);
     return view;
 }
-inline void write_state(akaine_cli::Json& json, const View& view) {
-    json.add("{\"phase\":"); json.string(view.phase);
+inline void write_state(akaine_cli::Json& json, const View& view,
+                        bool can_upload = false, bool conflict_open = false,
+                        bool can_resolve_local = false, bool can_resolve_server = false) {
+    json.add("{\"phase\":"); json.string(conflict_open ? "conflict" : view.phase);
     json.add(",\"error_code\":");
     if (view.has_error) { char number[24]; snprintf(number, sizeof(number), "%d", view.error_code); json.add(number); }
     else json.add("null");
-    json.add(",\"download_only\":true,\"can_download\":"); json.add(view.can_download ? "true" : "false"); json.add("}");
+    json.add(",\"download_only\":false,\"can_download\":"); json.add(view.can_download ? "true" : "false");
+    json.add(",\"can_upload\":"); json.add(can_upload ? "true" : "false");
+    json.add(",\"conflict_open\":"); json.add(conflict_open ? "true" : "false");
+    json.add(",\"can_resolve_local\":"); json.add(can_resolve_local ? "true" : "false");
+    json.add(",\"can_resolve_server\":"); json.add(can_resolve_server ? "true" : "false");
+    json.add("}");
 }
 inline Result download(Reader& h, Address scene, const UiTree& tree,
                        const akaine_cli::Request& request, const char* session, uint64_t now) {

@@ -21,6 +21,7 @@ from .contracts import (
     LOG_TAGS,
     MAX_JSON,
     PRIVACY_URL,
+    SECTION_CATEGORIES,
     SERIAL,
     STAGING,
     TERMS_URL,
@@ -305,7 +306,7 @@ class Client:
                         error.update(outcome_unknown=True, automatic_retry=False)
                 if response["ok"] and command == "category":
                     category = response["state"].get("category")
-                    name = "mod" if argument == "8" else "variety"
+                    name = SECTION_CATEGORIES.get(argument)
                     if not isinstance(category, dict) or category.get("section") != int(argument) or category.get("name") != name:
                         raise CliError("PROTOCOL_ERROR", "Successful category response did not confirm the selected category.")
                 ui = validate_ui(response["state"], self.application_version, target=self.target) if "ui" in response["state"] else None
@@ -369,8 +370,9 @@ class Client:
             customize_all = command == "customize" and argument == "list-all"
             domain_command = domain_argument(command, argument) or customize_all
             guide_command = command == "guide" and argument in ("status", "next")
-            if (((command, argument) not in (("status", "none"), ("category", "7"), ("category", "8"),
-                                              ("screenshot", "none"), ("logs", "none")) and not ui_command and not catalogue_command and not domain_command and not guide_command) or
+            if (((command, argument) not in (("status", "none"), ("screenshot", "none"), ("logs", "none"))
+                    and not (command == "category" and argument in SECTION_CATEGORIES)
+                    and not ui_command and not catalogue_command and not domain_command and not guide_command) or
                     (command in ("screenshot", "logs") and output is None)):
                 raise CliError("ARGUMENT_ERROR", "Unsupported command or argument.")
             if (command, argument) == ("account", "terms_accept"):

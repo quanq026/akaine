@@ -36,21 +36,33 @@ constexpr const char* TAG = "AkainePerf73";
 constexpr Addr kVtSongSelectScene = 0x1b73dd0;
 constexpr Addr kVtStartScene = 0x1b79ec8;
 constexpr Addr kVtMainMenuScene = 0x1b8f858;
+constexpr Addr kVtGameScene = 0x1bf4d50;
 constexpr Addr kVtSelectedSongLayer = 0x1c03f40;
 constexpr Addr kVtDiffClosure = 0x1ba9358;
 constexpr Addr kVtSongDelegate = 0x1b74518;
 constexpr Addr kVtResult = 0x1bb0cc0;       // Result vtable (+0x10 = Result::init)
 constexpr Addr kVtTexture2D = 0x1be3328;    // cocos2d::Texture2D vtable
 constexpr Addr kVtCharacter = 0x1b458b8;    // Character model entry vtable
+constexpr Addr kVtDialogLayer = 0x1b7e2d0;  // 11DialogLayer vtable
+constexpr Addr kVtDialogLayerV2 = 0x1bcd838;
+constexpr Addr kVtSettingsLayerV2 = 0x1c20a20;
+constexpr Addr kVtLinkPlayResult = 0x1ba86c8;
+constexpr Addr kVtParallelLinkPlayResult = 0x1bfa7c8;
+constexpr Addr kVtAfGetClosure = 0x1c0cd68; // Stamina Notification getter -> April Fools getter (+0x30)
+constexpr Addr kVtAfSetClosure = 0x1b64960; // Stamina Notification setter -> April Fools setter (+0x30)
 
 // Expected original targets for fail-closed vtable verification
 constexpr Addr kOrigWidgetVisit = 0xb00754;
 constexpr Addr kOrigDiffClosureInvoke = 0x803320;
 constexpr Addr kOrigSongSelectedThunk = 0x16a1780;
 constexpr Addr kOrigResultInit = 0x96a630;
+constexpr Addr kOrigAfGet = 0x197b4bc;
+constexpr Addr kOrigAfSet = 0x157f9e0;
 
 // Verified direct helpers & PLT routines inside libcocos2dcpp.so
 constexpr Addr kGlobalContextSlot = 0x1c33348;
+constexpr Addr kGlobalCurSongIdSlot = 0x1c33508;
+constexpr Addr kGlobalCurDiffSlot = 0x1c33538;
 constexpr Addr kGlobalCharMgrSlot = 0x1c92968;
 constexpr Addr kPinCharMgrAddr0 = 0xb0d6a0;
 constexpr uint32_t kPinCharMgrWord0 = 0xf944b508u;  // ldr x8, [x8, #0x968]
@@ -65,6 +77,37 @@ constexpr Addr kFnNeedsDownload = 0xc94bfc;
 constexpr Addr kFnPlaySfx = 0xc5c460;
 constexpr Addr kFnRefRelease = 0x10c1aa0;
 constexpr Addr kFnAddImageAsync = 0xe0b21c;
+constexpr Addr kFnDirectorGetInstance = 0x7f8224;
+constexpr Addr kFnUserDefaultGetInstance = 0x119ae6c;
+constexpr Addr kFnUserDefaultGetBool = 0x17ac0dc;
+constexpr Addr kFnUserDefaultSetBool = 0x1131468;
+constexpr Addr kFnDialogLayerCreate = 0xacff48;
+constexpr Addr kFnDialogLayerClose = 0x16279d4;
+constexpr Addr kFnSongFactory = 0x1458d7c;
+constexpr Addr kFnSongMgrGetById = 0xc9ccd4;
+constexpr Addr kFnSongMapEmplace = 0xb0eedc;
+constexpr uint32_t kPinSongMgrGet0 = 0x91006000u;   // @ 0xc9cce4: add x0, x0, #0x18
+constexpr uint32_t kPinSongMgrGet1 = 0xf9401c00u;   // @ 0xc9ccf8: ldr x0, [x0, #0x38]
+constexpr uint32_t kPinSongMapEmp0 = 0xd10143ffu;   // @ 0xb0eedc: sub sp, sp, #0x50
+constexpr uint32_t kPinSongMapEmp1 = 0xf9400ec8u;   // @ 0xb0ef40: ldr x8, [x22, #0x18]
+constexpr Addr kFnStopPreviewBgm = 0xdc2370;
+constexpr Addr kFnGameSceneCtor = 0xc3adc8;
+constexpr Addr kFnCreateGameTransition = 0x96ede8;
+constexpr Addr kFnDirectorReplaceScene = 0x125ed18;
+constexpr Addr kFnNodeCreate = 0x16734f0;
+constexpr Addr kFnLabelCreate = 0x12e52d4;
+constexpr Addr kFnLabelSetString = 0x1aa7b2c;
+constexpr Addr kFnLabelSetSystemFontName = 0x84f35c;
+constexpr Addr kFnLabelSetSystemFontSize = 0xb9fdec;
+constexpr Addr kFnLabelSetMaxLineWidth = 0x10445e4;
+constexpr Addr kFnLayerColorCreate = 0x1445f98;
+constexpr Addr kFnTouchListenerCreate = 0x824838;
+constexpr Addr kFnTouchListenerSetSwallow = 0x960fa0;
+constexpr Addr kFnAddEventListenerSgp = 0xa41584;
+constexpr Addr kFnTouchGetLocation = 0x12415bc;
+constexpr Addr kTypeInfoVoid = 0x1bc1900;
+constexpr Addr kApiComposeAggregateUrl = 0x1b15721;
+constexpr Addr kPltOperatorNew = 0x1b05b60;
 constexpr Addr kPltStringAssignCstr = 0x1b05d40;
 constexpr Addr kPltOperatorDelete = 0x1b05b80;
 
@@ -218,7 +261,93 @@ float g_last_pack_scroll_y = 0.0f;
 uint64_t g_song_scroll_frame = 0;
 float g_last_song_scroll_x = 0.0f;
 float g_last_song_scroll_y = 0.0f;
+uint64_t g_song_group_scroll_frame = 0;
+float g_last_song_group_scroll_x = 0.0f;
+float g_last_song_group_scroll_y = 0.0f;
 uint64_t g_last_scroll_active_frame = 0;
+
+// April Fools Mode state
+struct AfEntry {
+    const char* parent_id;
+    const char* af_id;
+    const char* title;
+    const char* artist;
+    const char* bpm;
+    float base_bpm;
+    const char* bg;
+    int32_t side;
+    const char* charter;
+    int32_t preview_start;
+    int32_t preview_end;
+};
+
+constexpr size_t kAfCount = 9;
+constexpr AfEntry kAfEntries[kAfCount] = {
+    {"ignotus", "ignotusafterburn", "Ignotus Afterburn", "Arcaea Sound Team", "170", 170.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"redandblue", "redandblueandgreen", "Red and Blue and Green", "fn(ArcaeaSoundTeam)", "150", 150.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"singularity", "singularityvvvip", "Singularity VVVIP", "Arcaea Sound Team against. ETIA.", "155", 155.0f, "single_conflict", 1, "Nitro", 0, 15000},
+    {"dropdead", "overdead", "overdead.", "non-melodic rager", "200", 200.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"maliciousmischance", "mismal", "Mistempered Malignance", "s-don vs. Nitro (lowiro)", "170", 170.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"ifi", "ifirmx", "0xe0e1ccull", "Silentroom vs. Nitro", "180", 180.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"hivemind", "hivemindrmx", "HIVEMIND [overmind]", "katagiri", "200", 200.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"lovelessdress", "lfdyrmx", "Loveless Dress (Remix)", "kanone", "184", 184.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"unknownlevels", "unknownrmx", "Unknown Levels (Remix)", "Yuta Imai vs. Qlarabelle", "175", 175.0f, "base_conflict", 1, "Nitro", 0, 15000},
+};
+
+std::atomic<bool> g_april_fools_enabled{false};
+bool g_april_fools_loaded = false;
+Addr g_af_songs[kAfCount]{};
+Addr g_af_active_song = 0;
+
+// Link Play Chat JNI + Cocos2d-x overlay state
+struct Vec2 { float x; float y; };
+struct Size { float width; float height; };
+struct Color3B { uint8_t r; uint8_t g; uint8_t b; };
+struct Color4B { uint8_t r; uint8_t g; uint8_t b; uint8_t a; };
+
+struct ChatMsg {
+    int32_t seq = 0;
+    int32_t player_index = 0;
+    char name[48]{};
+    char text[256]{};
+};
+
+constexpr size_t kChatCap = 32;
+constexpr size_t kChatPanelRows = 5;
+
+JavaVM* g_jvm = nullptr;
+jclass g_chat_cls = nullptr;
+jmethodID g_mid_syncSession = nullptr;
+jmethodID g_mid_enqueueSend = nullptr;
+jmethodID g_mid_openInputDialog = nullptr;
+char g_api_origin[128]{};
+
+pthread_mutex_t g_chat_mu = PTHREAD_MUTEX_INITIALIZER;
+ChatMsg g_chat_msgs[kChatCap]{};
+size_t g_chat_count = 0;
+int32_t g_chat_last_seq = 0;
+int32_t g_chat_unread = 0;
+char g_chat_room_code[16]{};
+uint64_t g_chat_synced_token = 0;
+bool g_chat_synced_active = false;
+bool g_chat_panel_open = false;
+bool g_chat_ui_dirty = false;
+char g_chat_bubble_text[320]{};
+int64_t g_chat_bubble_expire_ns = 0;
+char g_chat_notice[64]{};
+int64_t g_chat_notice_expire_ns = 0;
+
+// Active scene overlay node pointers (owned by g_chat_ui_scene, GLThread-only)
+Addr g_chat_ui_scene = 0;
+Addr g_chat_root = 0;
+Addr g_chat_pill_bg = 0;
+Addr g_chat_pill_label = 0;
+Addr g_chat_bubble_bg = 0;
+Addr g_chat_bubble_label = 0;
+Addr g_chat_panel_bg = 0;
+Addr g_chat_panel_title = 0;
+Addr g_chat_row_labels[kChatPanelRows]{};
+Addr g_chat_send_btn_label = 0;
 
 using FnMainLoop = void (*)(Addr);
 using FnVisit5 = void (*)(Addr, Addr, const float*, uint32_t, uint32_t);
@@ -230,8 +359,27 @@ using FnNeedsDownload = bool (*)(Addr, uint32_t);
 using FnPlaySfx = void (*)(Addr, uint32_t, uint32_t, uint32_t);
 using FnRefRelease = void (*)(Addr);
 using FnAddImageAsync = void (*)(Addr, const LibcxxString*, const LibcxxString*, const EmptyStdFunction48*);
+using FnOperatorNew = void* (*)(size_t);
 using FnStringAssignCstr = LibcxxString* (*)(LibcxxString*, const char*);
 using FnOperatorDelete = void (*)(void*);
+using FnAfGet = uint32_t (*)(Addr);
+using FnAfSet = void (*)(Addr, const int32_t*, Addr);
+using FnUserDefaultGetInstance = Addr (*)();
+using FnUserDefaultGetBool = bool (*)(Addr, const char*, bool);
+using FnUserDefaultSetBool = void (*)(Addr, const char*, bool);
+using FnDialogLayerCreate = Addr (*)(const LibcxxString*, Addr, int32_t, const LibcxxString*, const LibcxxString*, const void*, const void*);
+using FnSongFactory = Addr (*)(Addr, uint32_t);
+using FnDirectorGetInstance = Addr (*)();
+using FnNodeCreate = Addr (*)();
+using FnLabelCreate = Addr (*)();
+using FnLabelSetString = void (*)(Addr, const LibcxxString*);
+using FnLabelSetSystemFontName = void (*)(Addr, const LibcxxString*);
+using FnLabelSetSystemFontSize = void (*)(Addr, float);
+using FnLabelSetMaxLineWidth = void (*)(Addr, float);
+using FnLayerColorCreate = Addr (*)(const Color4B*);
+using FnTouchListenerCreate = Addr (*)();
+using FnTouchListenerSetSwallow = void (*)(Addr, bool);
+using FnAddEventListenerSgp = void (*)(Addr, Addr, Addr);
 using FnResultInit = bool (*)(
     Addr, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t, uint32_t,
     float,
@@ -241,9 +389,12 @@ using FnResultInit = bool (*)(
 FnMainLoop orig_mainLoop = nullptr;
 FnVisit5 orig_packCellVisit = nullptr;
 FnVisit5 orig_songCellVisit = nullptr;
+FnVisit5 orig_songGroupCellVisit = nullptr;
 FnDiffClosure orig_diffClosureInvoke = nullptr;
 FnSongSelectedThunk orig_songSelectedThunk = nullptr;
 FnResultInit orig_resultInit = nullptr;
+FnAfGet orig_afGet = nullptr;
+FnAfSet orig_afSet = nullptr;
 
 void (*orig_glGenBuffers)(int32_t, uint32_t*) = nullptr;
 void (*orig_glBindBuffer)(uint32_t, uint32_t) = nullptr;
@@ -702,11 +853,13 @@ void poll_equipped_partner() {
     }
 
     char buf[kMaxPathLen]{};
-    const char* fmts[6] = {
+    const char* fmts[8] = {
         "char/1080/%du.png",
         "char/1080/%d.png",
         "char/%du_icon.png",
         "char/%d_icon.png",
+        "char/%du_mp.png",
+        "char/%d_mp.png",
         "char/%du.png",
         "char/%d.png",
     };
@@ -1270,6 +1423,956 @@ bool is_local_chart_stub_or_missing(Addr song, uint32_t diff) {
     return false;
 }
 
+inline void destroy_libcxx_str(Addr base, LibcxxString& s) {
+    if ((s.tag & 1u) != 0u && s.ptr != nullptr) {
+        reinterpret_cast<FnOperatorDelete>(base + kPltOperatorDelete)(s.ptr);
+    }
+    std::memset(&s, 0, sizeof(s));
+}
+
+inline void assign_libcxx_str(Addr base, Addr dst_addr, const char* cstr) {
+    reinterpret_cast<FnStringAssignCstr>(base + kPltStringAssignCstr)(
+        reinterpret_cast<LibcxxString*>(dst_addr), cstr ? cstr : "");
+}
+
+inline void node_set_position(Addr node, float x, float y) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    const Vec2 p{x, y};
+    reinterpret_cast<void (*)(Addr, const Vec2*)>(*reinterpret_cast<const Addr*>(vt + 0x98))(node, &p);
+}
+
+inline void node_set_anchor(Addr node, float x, float y) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    const Vec2 a{x, y};
+    reinterpret_cast<void (*)(Addr, const Vec2*)>(*reinterpret_cast<const Addr*>(vt + 0x128))(node, &a);
+}
+
+inline void node_set_content_size(Addr node, float w, float h) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    const Size s{w, h};
+    reinterpret_cast<void (*)(Addr, const Size*)>(*reinterpret_cast<const Addr*>(vt + 0x140))(node, &s);
+}
+
+inline void node_set_visible(Addr node, bool v) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    reinterpret_cast<void (*)(Addr, bool)>(*reinterpret_cast<const Addr*>(vt + 0x150))(node, v);
+}
+
+inline void node_add_child_z(Addr parent, Addr child, int32_t z) {
+    const Addr vt = *reinterpret_cast<const Addr*>(parent);
+    reinterpret_cast<void (*)(Addr, Addr, int32_t)>(*reinterpret_cast<const Addr*>(vt + 0x1f0))(parent, child, z);
+}
+
+inline void node_set_opacity(Addr node, uint8_t op) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    reinterpret_cast<void (*)(Addr, uint8_t)>(*reinterpret_cast<const Addr*>(vt + 0x470))(node, op);
+}
+
+inline void node_set_cascade_opacity(Addr node, bool en) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    reinterpret_cast<void (*)(Addr, bool)>(*reinterpret_cast<const Addr*>(vt + 0x488))(node, en);
+}
+
+inline void node_set_color(Addr node, uint8_t r, uint8_t g, uint8_t b) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    const Color3B c{r, g, b};
+    reinterpret_cast<void (*)(Addr, const Color3B*)>(*reinterpret_cast<const Addr*>(vt + 0x4a0))(node, &c);
+}
+
+inline void label_set_cstr(Addr base, Addr label, const char* text) {
+    LibcxxString s{};
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&s), text);
+    reinterpret_cast<FnLabelSetString>(base + kFnLabelSetString)(label, &s);
+    destroy_libcxx_str(base, s);
+}
+
+inline Addr create_sys_label(Addr base, const char* text, float font_size, float max_w,
+                             uint8_t r, uint8_t g, uint8_t b) {
+    const Addr lbl = reinterpret_cast<FnLabelCreate>(base + kFnLabelCreate)();
+    if (!lbl) return 0;
+    LibcxxString font{};
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&font), "sans-serif");
+    reinterpret_cast<FnLabelSetSystemFontName>(base + kFnLabelSetSystemFontName)(lbl, &font);
+    destroy_libcxx_str(base, font);
+    reinterpret_cast<FnLabelSetSystemFontSize>(base + kFnLabelSetSystemFontSize)(lbl, font_size);
+    if (max_w > 0.0f) {
+        reinterpret_cast<FnLabelSetMaxLineWidth>(base + kFnLabelSetMaxLineWidth)(lbl, max_w);
+    }
+    node_set_color(lbl, r, g, b);
+    label_set_cstr(base, lbl, text);
+    return lbl;
+}
+
+inline Vec2 call_touch_get_location(Addr fn_addr, Addr touch_obj) {
+    Vec2 out{0.0f, 0.0f};
+    register Addr r_x0 asm("x0") = touch_obj;
+    register Vec2* r_x8 asm("x8") = &out;
+    register Addr r_fn asm("x9") = fn_addr;
+    asm volatile(
+        "blr %[fn]\n"
+        : "+r"(r_x0), "+r"(r_x8), [fn] "+r"(r_fn)
+        :
+        : "x1", "x2", "x3", "x4", "x5", "x6", "x7",
+          "x10", "x11", "x12", "x13", "x14", "x15", "x16", "x17", "x30",
+          "v0", "v1", "v2", "v3", "v4", "v5", "v6", "v7",
+          "v8", "v9", "v10", "v11", "v12", "v13", "v14", "v15",
+          "v16", "v17", "v18", "v19", "v20", "v21", "v22", "v23",
+          "v24", "v25", "v26", "v27", "v28", "v29", "v30", "v31",
+          "cc", "memory");
+    return out;
+}
+
+// ---------- April Fools Mode (Huong 1, English Native 11DialogLayer) ----------
+
+void enqueue_af_jackets() {
+    if (!g_predictive_enabled) return;
+    char buf[kMaxPathLen]{};
+    for (size_t i = 0; i < kAfCount; ++i) {
+        const int n = std::snprintf(buf, sizeof(buf), "songs/%s/1080_base.jpg", kAfEntries[i].af_id);
+        if (n > 0 && static_cast<size_t>(n) < sizeof(buf)) {
+            enqueue_predict_path(buf);
+        }
+    }
+}
+
+bool read_april_fools_pref() {
+    if (!g_april_fools_loaded) {
+        const Addr base = g_base.load(std::memory_order_relaxed);
+        if (base && is_owner()) {
+            const Addr ud = reinterpret_cast<FnUserDefaultGetInstance>(base + kFnUserDefaultGetInstance)();
+            if (ud) {
+                const bool val = reinterpret_cast<FnUserDefaultGetBool>(base + kFnUserDefaultGetBool)(
+                    ud, "AkaineAprilFools", false);
+                g_april_fools_enabled.store(val, std::memory_order_release);
+                g_april_fools_loaded = true;
+            }
+        }
+    }
+    return g_april_fools_enabled.load(std::memory_order_acquire);
+}
+
+// 11-slot libc++ std::__ndk1::__function::__func vtable helpers (shared by DialogLayer & Chat touch callbacks)
+struct ChatTouchCb {
+    Addr vtable = 0;
+    uint64_t tag = 0;
+};
+struct InlineStdFunction48 {
+    ChatTouchCb inline_cb{};
+    uint64_t pad[2]{};
+    ChatTouchCb* f_ptr = nullptr;
+    uint64_t end_pad = 0;
+};
+static_assert(sizeof(InlineStdFunction48) == 48, "InlineStdFunction48 must be 48 bytes");
+
+void chat_cb_destroy(ChatTouchCb*) {}
+void chat_cb_delete(ChatTouchCb* self) {
+    const Addr base = g_base.load(std::memory_order_relaxed);
+    if (base && self) reinterpret_cast<FnOperatorDelete>(base + kPltOperatorDelete)(self);
+}
+ChatTouchCb* chat_cb_clone(const ChatTouchCb* self) {
+    const Addr base = g_base.load(std::memory_order_relaxed);
+    if (!base) return nullptr;
+    auto* copy = static_cast<ChatTouchCb*>(reinterpret_cast<FnOperatorNew>(base + kPltOperatorNew)(sizeof(ChatTouchCb)));
+    if (copy) std::memcpy(copy, self, sizeof(ChatTouchCb));
+    return copy;
+}
+void chat_cb_clone_into(const ChatTouchCb* self, ChatTouchCb* dst) {
+    if (dst) std::memcpy(dst, self, sizeof(ChatTouchCb));
+}
+Addr chat_cb_target(ChatTouchCb*, Addr) { return 0; }
+Addr chat_cb_type(ChatTouchCb*) { return g_base.load(std::memory_order_relaxed) + kTypeInfoVoid; }
+
+Addr g_af_dlg_vt[11]{};
+bool g_af_dlg_vt_init = false;
+
+void af_dlg_cb_invoke(ChatTouchCb*, Addr const* dlg_ptr) {
+    const Addr base = g_base.load(std::memory_order_relaxed);
+    if (base && dlg_ptr && *dlg_ptr) {
+        reinterpret_cast<void (*)(Addr)>(base + kFnDialogLayerClose)(*dlg_ptr);
+    }
+}
+
+void init_af_dlg_vtable(Addr base) {
+    if (g_af_dlg_vt_init) return;
+    g_af_dlg_vt[0] = 0;
+    g_af_dlg_vt[1] = base + kTypeInfoVoid;
+    g_af_dlg_vt[2] = reinterpret_cast<Addr>(&chat_cb_destroy);
+    g_af_dlg_vt[3] = reinterpret_cast<Addr>(&chat_cb_delete);
+    g_af_dlg_vt[4] = reinterpret_cast<Addr>(&chat_cb_clone);
+    g_af_dlg_vt[5] = reinterpret_cast<Addr>(&chat_cb_clone_into);
+    g_af_dlg_vt[6] = reinterpret_cast<Addr>(&chat_cb_destroy);
+    g_af_dlg_vt[7] = reinterpret_cast<Addr>(&chat_cb_delete);
+    g_af_dlg_vt[8] = reinterpret_cast<Addr>(&af_dlg_cb_invoke);
+    g_af_dlg_vt[9] = reinterpret_cast<Addr>(&chat_cb_target);
+    g_af_dlg_vt[10] = reinterpret_cast<Addr>(&chat_cb_type);
+    g_af_dlg_vt_init = true;
+}
+
+void show_april_fools_dialog(Addr base) {
+    if (!base || !is_owner()) return;
+    const Addr director = reinterpret_cast<FnDirectorGetInstance>(base + kFnDirectorGetInstance)();
+    if (!director) return;
+    const Addr scene = *reinterpret_cast<const Addr*>(director + 0x140);
+    if (!scene) return;
+
+    const Addr content = reinterpret_cast<FnNodeCreate>(base + kFnNodeCreate)();
+    if (!content) return;
+    node_set_cascade_opacity(content, true);
+    node_set_content_size(content, 720.0f, 450.0f);
+
+    static constexpr const char* kAfEnglishBody =
+        "April Fools Mode is now enabled!\n"
+        "Select any supported track in Music Play to jump straight\n"
+        "into its April Fools chart (unranked):\n\n"
+        "2018  Ignotus  ->  Ignotus Afterburn\n"
+        "2019  Red and Blue  ->  Red and Blue and Green\n"
+        "2020  Singularity  ->  Singularity VVVIP\n"
+        "2021  dropdead  ->  overdead.\n"
+        "2022  Malicious Mischance  ->  Mistempered Malignance\n"
+        "2023  ifi  ->  0xe0e1ccull\n"
+        "2024  HIVEMIND  ->  HIVEMIND [overmind]\n"
+        "2025  Loveless Dress  ->  Loveless Dress (Remix)\n"
+        "2026  Unknown Levels  ->  Unknown Levels (Remix)\n\n"
+        "Have fun playing!";
+
+    const Addr lbl = create_sys_label(base, kAfEnglishBody, 19.0f, 660.0f, 46u, 38u, 60u);
+    if (lbl) {
+        node_set_anchor(lbl, 0.5f, 0.5f);
+        node_set_position(lbl, 360.0f, 225.0f);
+        node_add_child_z(content, lbl, 1);
+    }
+
+    LibcxxString title{}, btn1{}, btn2{};
+    init_af_dlg_vtable(base);
+    InlineStdFunction48 cb1{}, cb2{};
+    cb1.inline_cb = {reinterpret_cast<Addr>(g_af_dlg_vt + 2), 1ull};
+    cb1.f_ptr = &cb1.inline_cb;
+    cb2.inline_cb = {reinterpret_cast<Addr>(g_af_dlg_vt + 2), 2ull};
+    cb2.f_ptr = &cb2.inline_cb;
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&title), "April Fools Mode");
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&btn1), "Have Fun!");
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&btn2), "");
+
+    const Addr dialog = reinterpret_cast<FnDialogLayerCreate>(base + kFnDialogLayerCreate)(
+        &title, content, 450, &btn1, &btn2, &cb1, &cb2);
+
+    destroy_libcxx_str(base, title);
+    destroy_libcxx_str(base, btn1);
+    destroy_libcxx_str(base, btn2);
+
+    if (dialog) {
+        constexpr int32_t kAfDialogZ = 0x7ffffffa;
+        node_add_child_z(scene, dialog, kAfDialogZ);
+        const Addr dvt = *reinterpret_cast<const Addr*>(dialog);
+        reinterpret_cast<void (*)(Addr)>(*reinterpret_cast<const Addr*>(dvt + 0x628))(dialog);
+        __android_log_print(ANDROID_LOG_INFO, TAG, "Opened English April Fools DialogLayer (z=%d)", kAfDialogZ);
+    }
+}
+
+void set_april_fools_pref(bool enabled, bool show_dialog) {
+    const Addr base = g_base.load(std::memory_order_relaxed);
+    if (!base || !is_owner()) return;
+    const bool prev = read_april_fools_pref();
+    const Addr ud = reinterpret_cast<FnUserDefaultGetInstance>(base + kFnUserDefaultGetInstance)();
+    if (ud) {
+        reinterpret_cast<FnUserDefaultSetBool>(base + kFnUserDefaultSetBool)(ud, "AkaineAprilFools", enabled);
+    }
+    g_april_fools_enabled.store(enabled, std::memory_order_release);
+    g_april_fools_loaded = true;
+    __android_log_print(ANDROID_LOG_INFO, TAG, "April Fools Mode -> %s (prev=%d)", enabled ? "ENABLED" : "DISABLED", prev ? 1 : 0);
+    if (enabled && !prev) {
+        enqueue_af_jackets();
+        if (show_dialog) {
+            show_april_fools_dialog(base);
+        }
+    }
+}
+
+uint32_t hook_aprilFoolsGet(Addr) {
+    return read_april_fools_pref() ? 1u : 0u;
+}
+
+void hook_aprilFoolsSet(Addr, const int32_t* new_val_ptr, Addr) {
+    const bool enabled = (new_val_ptr && *new_val_ptr != 0);
+    set_april_fools_pref(enabled, true);
+}
+
+int find_af_parent(const char* song_id) {
+    if (!song_id || song_id[0] == '\0') return -1;
+    for (size_t i = 0; i < kAfCount; ++i) {
+        if (std::strcmp(kAfEntries[i].parent_id, song_id) == 0) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+bool is_linkplay_active(Addr base, Addr* out_mp = nullptr) {
+    if (out_mp) *out_mp = 0;
+    if (!base) return false;
+    const Addr ctx_slot = *reinterpret_cast<const Addr*>(base + kGlobalContextSlot);
+    if (!ctx_slot) return false;
+    const Addr ctx = *reinterpret_cast<const Addr*>(ctx_slot);
+    if (!ctx) return false;
+    const Addr mp = *reinterpret_cast<const Addr*>(ctx + 0xb0);
+    if (out_mp) *out_mp = mp;
+    if (!mp) return false;
+    const uint8_t in_room = *reinterpret_cast<const uint8_t*>(mp + 0x08);
+    return in_room != 0u;
+}
+
+struct SongMapPair {
+    LibcxxString key{};
+    Addr song = 0;
+};
+static_assert(sizeof(SongMapPair) == 32, "SongMapPair must be 32 bytes");
+
+Addr get_or_create_af_song(Addr base, size_t idx, Addr parent_song) {
+    if (!base || idx >= kAfCount) return 0;
+    const Addr ctx_slot = *reinterpret_cast<const Addr*>(base + kGlobalContextSlot);
+    const Addr ctx = ctx_slot ? *reinterpret_cast<const Addr*>(ctx_slot) : 0;
+    const Addr song_repo = ctx ? *reinterpret_cast<const Addr*>(ctx + 0x20) : 0;
+    if (!song_repo) return 0;
+
+    Addr af = g_af_songs[idx];
+    if (af == 0) {
+        af = reinterpret_cast<FnSongFactory>(base + kFnSongFactory)(song_repo, 1u);
+        if (!af) return 0;
+
+        const AfEntry& e = kAfEntries[idx];
+        assign_libcxx_str(base, af + 0x00, e.af_id);
+
+        const Addr tnode = *reinterpret_cast<const Addr*>(af + 0x20);
+        if (tnode && tnode != af + 0x28) {
+            assign_libcxx_str(base, tnode + 0x38, e.title);
+        }
+        const Addr anode = *reinterpret_cast<const Addr*>(af + 0xb8);
+        if (anode && anode != af + 0xc0) {
+            assign_libcxx_str(base, anode + 0x38, e.artist);
+        }
+
+        const Addr d = (*reinterpret_cast<const uint8_t*>(af + 0x250 + 1) != 0u)
+            ? *reinterpret_cast<const Addr*>(af + 0x228 + 1 * 8)
+            : 0;
+        for (size_t k = 0; k < 5; ++k) {
+            *reinterpret_cast<Addr*>(af + 0x228 + k * 8) = 0;
+            *reinterpret_cast<uint8_t*>(af + 0x250 + k) = 0u;
+        }
+        if (d) {
+            *reinterpret_cast<Addr*>(d + 0x00) = 0;        // Difficulty::unlock_requirements = nullptr (SongFactory)
+            assign_libcxx_str(base, d + 0x20, e.artist);
+            assign_libcxx_str(base, d + 0x38, "");
+            assign_libcxx_str(base, d + 0x58, e.charter);
+            assign_libcxx_str(base, d + 0x70, "lowiro");
+            assign_libcxx_str(base, d + 0x88, e.bg);
+            assign_libcxx_str(base, d + 0xb8, e.af_id);   // Difficulty::song_id (0xca61cc)
+            *reinterpret_cast<int32_t*>(d + 0x110) = 0;   // FTR ?
+            *reinterpret_cast<int32_t*>(d + 0x124) = 2;   // ratingClass = 2 (FTR)
+            *reinterpret_cast<Addr*>(af + 0x228 + 2 * 8) = d;
+            *reinterpret_cast<uint8_t*>(af + 0x250 + 2) = 1u;
+        }
+
+        assign_libcxx_str(base, af + 0x100, "base");
+        assign_libcxx_str(base, af + 0x118, e.bg);
+        *reinterpret_cast<uint8_t*>(af + 0x160) = 0u;  // remote_dl = false
+        *reinterpret_cast<uint8_t*>(af + 0x1c0) = 0u;  // is_dl = false (resolves songs/<af_id>/)
+        *reinterpret_cast<int32_t*>(af + 0x164) = e.preview_start;
+        *reinterpret_cast<int32_t*>(af + 0x168) = e.preview_end;
+        assign_libcxx_str(base, af + 0x170, e.bpm);
+        *reinterpret_cast<float*>(af + 0x188) = e.base_bpm;
+        *reinterpret_cast<int32_t*>(af + 0x1b0) = e.side;
+
+        g_af_songs[idx] = af;
+    }
+
+    const bool map_pins_ok =
+        (*reinterpret_cast<const uint32_t*>(base + kFnSongMgrGetById + 0x10) == kPinSongMgrGet0) &&
+        (*reinterpret_cast<const uint32_t*>(base + kFnSongMgrGetById + 0x24) == kPinSongMgrGet1) &&
+        (*reinterpret_cast<const uint32_t*>(base + kFnSongMapEmplace) == kPinSongMapEmp0) &&
+        (*reinterpret_cast<const uint32_t*>(base + kFnSongMapEmplace + 0x64) == kPinSongMapEmp1);
+    if (!map_pins_ok) {
+        __android_log_print(ANDROID_LOG_ERROR, TAG, "SongManager map pin mismatch; aborting AF intercept");
+        return 0;
+    }
+    using FnGetSongById = Addr (*)(Addr, const LibcxxString*);
+    using FnEmplaceSong = void (*)(Addr, const LibcxxString*, SongMapPair*);
+    const char* af_id = kAfEntries[idx].af_id;
+    LibcxxString probe{};
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&probe), af_id);
+    const Addr existing = reinterpret_cast<FnGetSongById>(base + kFnSongMgrGetById)(song_repo, &probe);
+    destroy_libcxx_str(base, probe);
+    if (existing != af) {
+        SongMapPair pair{};
+        assign_libcxx_str(base, reinterpret_cast<Addr>(&pair.key), af_id);
+        pair.song = af;
+        reinterpret_cast<FnEmplaceSong>(base + kFnSongMapEmplace)(song_repo + 0x18, &pair.key, &pair);
+        destroy_libcxx_str(base, pair.key);
+    }
+
+    // Inherit unlocked Pack* (+0x190) and idx (+0x18) from the selected parent song
+    // so SongSelectScene::onSongSelected (0x1844c50 / 0x1844d60 / 0x18453a4) always launches.
+    if (parent_song != 0) {
+        *reinterpret_cast<uint32_t*>(af + 0x18) = *reinterpret_cast<const uint32_t*>(parent_song + 0x18);
+        *reinterpret_cast<Addr*>(af + 0x190) = *reinterpret_cast<const Addr*>(parent_song + 0x190);
+        *reinterpret_cast<uint8_t*>(af + 0x1e0) = 1u;
+        *reinterpret_cast<uint8_t*>(af + 0x256) = 0u;
+    }
+    return af;
+}
+
+// ---------- Link Play Chat Overlay + JNI Bridge ----------
+
+void derive_api_origin(Addr base) {
+    if (!base) return;
+    // Primary: decode routes.shared_api (0x1c4a868) XOR 32-byte keystream (works across all 7.3.1 operator builds).
+    constexpr Addr kSharedApiXorSlot = 0x1c4a868;
+    constexpr uint8_t kSharedRouteKs32[32] = {
+        0x25, 0x42, 0x38, 0x06, 0x4b, 0x6e, 0x4b, 0x3b,
+        0x63, 0x85, 0x43, 0xcd, 0xe6, 0xdf, 0xbb, 0x6f,
+        0xb8, 0x97, 0x5e, 0xad, 0xfc, 0xb7, 0xf0, 0xef,
+        0xe4, 0xb7, 0x0e, 0x4f, 0x68, 0x5d, 0x85, 0xb2,
+    };
+    char decoded[33]{};
+    const uint8_t* enc = reinterpret_cast<const uint8_t*>(base + kSharedApiXorSlot);
+    size_t dlen = 0;
+    for (size_t i = 0; i < 32; ++i) {
+        const char ch = static_cast<char>(enc[i] ^ kSharedRouteKs32[i]);
+        if (ch == '\0') break;
+        decoded[dlen++] = ch;
+    }
+    decoded[dlen] = '\0';
+    while (dlen > 0 && decoded[dlen - 1] == '/') decoded[--dlen] = '\0';
+    if (dlen > 8 && (std::strncmp(decoded, "https://", 8) == 0 || std::strncmp(decoded, "http://", 7) == 0)) {
+        std::memcpy(g_api_origin, decoded, dlen + 1);
+        return;
+    }
+    const char* raw = reinterpret_cast<const char*>(base + kApiComposeAggregateUrl);
+    if (!raw || (std::strncmp(raw, "https://", 8) != 0 && std::strncmp(raw, "http://", 7) != 0)) {
+        return;
+    }
+    const char* cut = std::strstr(raw, "/compose/");
+    size_t len = cut ? static_cast<size_t>(cut - raw) : std::strlen(raw);
+    while (len > 0 && raw[len - 1] == '/') --len;
+    if (len > 8 && len < sizeof(g_api_origin)) {
+        std::memcpy(g_api_origin, raw, len);
+        g_api_origin[len] = '\0';
+    }
+}
+
+void init_chat_jni(JNIEnv* env) {
+    if (!env) return;
+    env->GetJavaVM(&g_jvm);
+    if (g_chat_cls) return;
+    jclass local = env->FindClass("org/cocos2dx/lib/AkaineLinkPlayChat73");
+    if (!local || env->ExceptionCheck()) {
+        env->ExceptionClear();
+        if (local) env->DeleteLocalRef(local);
+        return;
+    }
+    g_chat_cls = static_cast<jclass>(env->NewGlobalRef(local));
+    env->DeleteLocalRef(local);
+    if (!g_chat_cls) return;
+    g_mid_syncSession = env->GetStaticMethodID(
+        g_chat_cls, "syncSession", "(ZLjava/lang/String;Ljava/lang/String;Ljava/lang/String;)V");
+    g_mid_enqueueSend = env->GetStaticMethodID(
+        g_chat_cls, "enqueueSend", "(Ljava/lang/String;)Z");
+    g_mid_openInputDialog = env->GetStaticMethodID(
+        g_chat_cls, "openInputDialog", "()V");
+    if (env->ExceptionCheck() || !g_mid_syncSession || !g_mid_enqueueSend || !g_mid_openInputDialog) {
+        env->ExceptionClear();
+        env->DeleteGlobalRef(g_chat_cls);
+        g_chat_cls = nullptr;
+        g_mid_syncSession = nullptr;
+        g_mid_enqueueSend = nullptr;
+        g_mid_openInputDialog = nullptr;
+    }
+}
+
+JNIEnv* get_attached_jni_env() {
+    if (!g_jvm) return nullptr;
+    JNIEnv* env = nullptr;
+    if (g_jvm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_6) != JNI_OK || !env) {
+        return nullptr;
+    }
+    return env;
+}
+
+void jni_sync_chat_session(bool active, uint64_t token, const char* room_code) {
+    if (!g_chat_cls || !g_mid_syncSession) return;
+    JNIEnv* env = get_attached_jni_env();
+    if (!env) return;
+    char tok_buf[32]{};
+    if (active && token > 0) {
+        std::snprintf(tok_buf, sizeof(tok_buf), "%llu", static_cast<unsigned long long>(token));
+    }
+    jstring jtok = env->NewStringUTF(tok_buf);
+    jstring jroom = env->NewStringUTF(room_code ? room_code : "");
+    jstring jorig = env->NewStringUTF(g_api_origin);
+    env->CallStaticVoidMethod(g_chat_cls, g_mid_syncSession, active ? JNI_TRUE : JNI_FALSE, jtok, jroom, jorig);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+    if (jtok) env->DeleteLocalRef(jtok);
+    if (jroom) env->DeleteLocalRef(jroom);
+    if (jorig) env->DeleteLocalRef(jorig);
+}
+
+bool jni_enqueue_chat_send(const char* text) {
+    if (!text || !text[0] || !g_chat_cls || !g_mid_enqueueSend) return false;
+    JNIEnv* env = get_attached_jni_env();
+    if (!env) return false;
+    jstring jtxt = env->NewStringUTF(text);
+    const jboolean res = env->CallStaticBooleanMethod(g_chat_cls, g_mid_enqueueSend, jtxt);
+    if (env->ExceptionCheck()) {
+        env->ExceptionClear();
+        if (jtxt) env->DeleteLocalRef(jtxt);
+        return false;
+    }
+    if (jtxt) env->DeleteLocalRef(jtxt);
+    return res == JNI_TRUE;
+}
+
+void jni_open_chat_input() {
+    if (!g_chat_cls || !g_mid_openInputDialog) return;
+    JNIEnv* env = get_attached_jni_env();
+    if (!env) return;
+    env->CallStaticVoidMethod(g_chat_cls, g_mid_openInputDialog);
+    if (env->ExceptionCheck()) env->ExceptionClear();
+}
+
+// 11-slot libc++ std::function<bool(Touch*, Event*)> vtable for Chat overlay touch listener
+Addr g_chat_touch_vt[11]{};
+bool g_chat_touch_vt_init = false;
+
+// Bottom-left overlay geometry in Cocos2d-x scene coordinates (above native Quit/Back + Sticker bar)
+constexpr float kChatPillX = 18.0f;
+constexpr float kChatPillY = 64.0f;
+constexpr float kChatPillW = 126.0f;
+constexpr float kChatPillH = 42.0f;
+
+constexpr float kChatBubbleX = 152.0f;
+constexpr float kChatBubbleY = 64.0f;
+constexpr float kChatBubbleW = 430.0f;
+constexpr float kChatBubbleH = 42.0f;
+
+constexpr float kChatPanelX = 18.0f;
+constexpr float kChatPanelY = 112.0f;
+constexpr float kChatPanelW = 460.0f;
+constexpr float kChatPanelH = 252.0f;
+
+constexpr float kChatSendX = kChatPanelX + 12.0f;
+constexpr float kChatSendY = kChatPanelY + 10.0f;
+constexpr float kChatSendW = kChatPanelW - 24.0f;
+constexpr float kChatSendH = 40.0f;
+
+bool chat_cb_on_touch_began(ChatTouchCb*, Addr const* touch_ptr, Addr const*) {
+    if (!g_chat_root || !touch_ptr || !*touch_ptr) return false;
+    if (*reinterpret_cast<const uint8_t*>(g_chat_root + 0x1c1) == 0u) return false;
+    const Addr base = g_base.load(std::memory_order_relaxed);
+    if (!base) return false;
+
+    const Vec2 loc = call_touch_get_location(base + kFnTouchGetLocation, *touch_ptr);
+
+    // 1. Toggle pill hit
+    if (loc.x >= kChatPillX && loc.x <= kChatPillX + kChatPillW &&
+        loc.y >= kChatPillY && loc.y <= kChatPillY + kChatPillH) {
+        pthread_mutex_lock(&g_chat_mu);
+        g_chat_panel_open = !g_chat_panel_open;
+        if (g_chat_panel_open) {
+            g_chat_unread = 0;
+        }
+        g_chat_ui_dirty = true;
+        pthread_mutex_unlock(&g_chat_mu);
+        return true;
+    }
+
+    // 2. Open panel hits
+    bool open = false;
+    pthread_mutex_lock(&g_chat_mu);
+    open = g_chat_panel_open;
+    pthread_mutex_unlock(&g_chat_mu);
+
+    if (open) {
+        if (loc.x >= kChatSendX && loc.x <= kChatSendX + kChatSendW &&
+            loc.y >= kChatSendY && loc.y <= kChatSendY + kChatSendH) {
+            jni_open_chat_input();
+            return true;
+        }
+        if (loc.x >= kChatPanelX && loc.x <= kChatPanelX + kChatPanelW &&
+            loc.y >= kChatPanelY && loc.y <= kChatPanelY + kChatPanelH) {
+            return true;
+        }
+    }
+    return false;
+}
+
+void init_chat_touch_vtable(Addr base) {
+    if (g_chat_touch_vt_init) return;
+    g_chat_touch_vt[0] = 0;
+    g_chat_touch_vt[1] = base + kTypeInfoVoid;
+    g_chat_touch_vt[2] = reinterpret_cast<Addr>(&chat_cb_destroy);
+    g_chat_touch_vt[3] = reinterpret_cast<Addr>(&chat_cb_delete);
+    g_chat_touch_vt[4] = reinterpret_cast<Addr>(&chat_cb_clone);
+    g_chat_touch_vt[5] = reinterpret_cast<Addr>(&chat_cb_clone_into);
+    g_chat_touch_vt[6] = reinterpret_cast<Addr>(&chat_cb_destroy);
+    g_chat_touch_vt[7] = reinterpret_cast<Addr>(&chat_cb_delete);
+    g_chat_touch_vt[8] = reinterpret_cast<Addr>(&chat_cb_on_touch_began);
+    g_chat_touch_vt[9] = reinterpret_cast<Addr>(&chat_cb_target);
+    g_chat_touch_vt[10] = reinterpret_cast<Addr>(&chat_cb_type);
+    g_chat_touch_vt_init = true;
+}
+
+void reset_chat_ui_ptrs() {
+    g_chat_ui_scene = 0;
+    g_chat_root = 0;
+    g_chat_pill_bg = 0;
+    g_chat_pill_label = 0;
+    g_chat_bubble_bg = 0;
+    g_chat_bubble_label = 0;
+    g_chat_panel_bg = 0;
+    g_chat_panel_title = 0;
+    for (size_t i = 0; i < kChatPanelRows; ++i) g_chat_row_labels[i] = 0;
+    g_chat_send_btn_label = 0;
+}
+
+void build_chat_overlay(Addr base, Addr director, Addr scene) {
+    reset_chat_ui_ptrs();
+    if (!base || !director || !scene) return;
+
+    const Addr root = reinterpret_cast<FnNodeCreate>(base + kFnNodeCreate)();
+    if (!root) return;
+    node_set_position(root, 0.0f, 0.0f);
+
+    // [Chat] pill
+    const Color4B pill_col{18u, 24u, 40u, 220u};
+    const Addr pill = reinterpret_cast<FnLayerColorCreate>(base + kFnLayerColorCreate)(&pill_col);
+    if (!pill) return;
+    node_set_content_size(pill, kChatPillW, kChatPillH);
+    node_set_position(pill, kChatPillX, kChatPillY);
+    node_add_child_z(root, pill, 2);
+
+    const Addr pill_lbl = create_sys_label(base, "Chat", 20.0f, 0.0f, 235u, 245u, 255u);
+    if (pill_lbl) {
+        node_set_anchor(pill_lbl, 0.5f, 0.5f);
+        node_set_position(pill_lbl, kChatPillW * 0.5f, kChatPillH * 0.5f);
+        node_add_child_z(pill, pill_lbl, 1);
+    }
+
+    // 4.0s auto-fading speech bubble
+    const Color4B bub_col{14u, 20u, 34u, 224u};
+    const Addr bub = reinterpret_cast<FnLayerColorCreate>(base + kFnLayerColorCreate)(&bub_col);
+    if (bub) {
+        node_set_cascade_opacity(bub, true);
+        node_set_content_size(bub, kChatBubbleW, kChatBubbleH);
+        node_set_position(bub, kChatBubbleX, kChatBubbleY);
+        node_set_visible(bub, false);
+        node_add_child_z(root, bub, 2);
+
+        const Addr bub_lbl = create_sys_label(base, "", 18.0f, kChatBubbleW - 20.0f, 240u, 244u, 252u);
+        if (bub_lbl) {
+            node_set_anchor(bub_lbl, 0.0f, 0.5f);
+            node_set_position(bub_lbl, 10.0f, kChatBubbleH * 0.5f);
+            node_add_child_z(bub, bub_lbl, 1);
+            g_chat_bubble_label = bub_lbl;
+        }
+        g_chat_bubble_bg = bub;
+    }
+
+    // 5-line expandable chat panel
+    const Color4B panel_col{14u, 18u, 32u, 234u};
+    const Addr panel = reinterpret_cast<FnLayerColorCreate>(base + kFnLayerColorCreate)(&panel_col);
+    if (panel) {
+        node_set_content_size(panel, kChatPanelW, kChatPanelH);
+        node_set_position(panel, kChatPanelX, kChatPanelY);
+        node_set_visible(panel, false);
+        node_add_child_z(root, panel, 3);
+
+        const Addr hdr_lbl = create_sys_label(base, "Link Play Chat", 18.0f, kChatPanelW - 24.0f, 150u, 205u, 255u);
+        if (hdr_lbl) {
+            node_set_anchor(hdr_lbl, 0.0f, 0.5f);
+            node_set_position(hdr_lbl, 12.0f, kChatPanelH - 18.0f);
+            node_add_child_z(panel, hdr_lbl, 1);
+            g_chat_panel_title = hdr_lbl;
+        }
+
+        for (size_t i = 0; i < kChatPanelRows; ++i) {
+            const Addr rlbl = create_sys_label(base, "", 17.0f, kChatPanelW - 24.0f, 236u, 240u, 248u);
+            if (rlbl) {
+                node_set_anchor(rlbl, 0.0f, 0.5f);
+                const float ry = kChatPanelH - 48.0f - static_cast<float>(i) * 32.0f;
+                node_set_position(rlbl, 12.0f, ry);
+                node_add_child_z(panel, rlbl, 1);
+                g_chat_row_labels[i] = rlbl;
+            }
+        }
+
+        const Color4B send_col{46u, 84u, 142u, 240u};
+        const Addr send_bg = reinterpret_cast<FnLayerColorCreate>(base + kFnLayerColorCreate)(&send_col);
+        if (send_bg) {
+            node_set_content_size(send_bg, kChatSendW, kChatSendH);
+            node_set_position(send_bg, 12.0f, 10.0f);
+            node_add_child_z(panel, send_bg, 2);
+
+            const Addr slbl = create_sys_label(base, "Send Message...", 18.0f, 0.0f, 245u, 250u, 255u);
+            if (slbl) {
+                node_set_anchor(slbl, 0.5f, 0.5f);
+                node_set_position(slbl, kChatSendW * 0.5f, kChatSendH * 0.5f);
+                node_add_child_z(send_bg, slbl, 1);
+                g_chat_send_btn_label = slbl;
+            }
+        }
+        g_chat_panel_bg = panel;
+    }
+
+    // Touch listener attached to root at z=90000
+    const Addr listener = reinterpret_cast<FnTouchListenerCreate>(base + kFnTouchListenerCreate)();
+    const Addr ed = *reinterpret_cast<const Addr*>(director + 0xb0);
+    if (listener && ed) {
+        init_chat_touch_vtable(base);
+        reinterpret_cast<FnTouchListenerSetSwallow>(base + kFnTouchListenerSetSwallow)(listener, true);
+        ChatTouchCb cb{reinterpret_cast<Addr>(g_chat_touch_vt + 2), 1ull};
+        std::memcpy(reinterpret_cast<void*>(listener + 0x80), &cb, sizeof(cb));
+        const Addr target = listener + 0x80;
+        std::memcpy(reinterpret_cast<void*>(listener + 0xa0), &target, sizeof(target));
+        reinterpret_cast<FnAddEventListenerSgp>(base + kFnAddEventListenerSgp)(ed, listener, root);
+    }
+
+    // Mount above SongSelectScene's MultiplayerLobbyLayer (0x7fffffed), VotingLayer (0x7fffffee), and StickerTray (0x7fffffef).
+    node_add_child_z(scene, root, 0x7ffffff5);
+    g_chat_ui_scene = scene;
+    g_chat_root = root;
+    g_chat_pill_bg = pill;
+    g_chat_pill_label = pill_lbl;
+}
+
+bool node_has_visible_vt_depth2(Addr parent, Addr vt0, Addr vt1, Addr vt2) {
+    if (!parent) return false;
+    const Addr vec = *reinterpret_cast<const Addr*>(parent + 0x140);
+    if (!vec) return false;
+    const Addr begin = *reinterpret_cast<const Addr*>(vec);
+    const Addr end = *reinterpret_cast<const Addr*>(vec + 8);
+    if (!begin || end <= begin || (end - begin) > 4096) return false;
+    size_t checked = 0;
+    for (Addr p = begin; p < end && checked < 64; p += 8, ++checked) {
+        const Addr child = *reinterpret_cast<const Addr*>(p);
+        if (!child || *reinterpret_cast<const uint8_t*>(child + 0x1c1) == 0u) continue;
+        const Addr cvt = *reinterpret_cast<const Addr*>(child);
+        if (cvt == vt0 || cvt == vt1 || cvt == vt2) return true;
+        const Addr sub_vec = *reinterpret_cast<const Addr*>(child + 0x140);
+        if (!sub_vec) continue;
+        const Addr sbegin = *reinterpret_cast<const Addr*>(sub_vec);
+        const Addr send = *reinterpret_cast<const Addr*>(sub_vec + 8);
+        if (!sbegin || send <= sbegin || (send - sbegin) > 4096) continue;
+        size_t sub_checked = 0;
+        for (Addr q = sbegin; q < send && sub_checked < 64; q += 8, ++sub_checked) {
+            const Addr gc = *reinterpret_cast<const Addr*>(q);
+            if (!gc || *reinterpret_cast<const uint8_t*>(gc + 0x1c1) == 0u) continue;
+            const Addr gvt = *reinterpret_cast<const Addr*>(gc);
+            if (gvt == vt0 || gvt == vt1 || gvt == vt2) return true;
+        }
+    }
+    return false;
+}
+
+bool scene_has_blocking_modal(Addr base, Addr scene) {
+    return node_has_visible_vt_depth2(
+        scene,
+        base + kVtSettingsLayerV2,
+        base + kVtDialogLayer,
+        base + kVtDialogLayerV2);
+}
+
+void refresh_chat_ui_nodes(Addr base, int64_t now_ns) {
+    if (!g_chat_root) return;
+
+    ChatMsg snap[kChatPanelRows]{};
+    size_t snap_n = 0;
+    bool open = false;
+    int32_t unread = 0;
+    char room[16]{};
+    char bubble[320]{};
+    int64_t bubble_exp = 0;
+    char notice[64]{};
+    int64_t notice_exp = 0;
+    bool dirty = false;
+
+    pthread_mutex_lock(&g_chat_mu);
+    open = g_chat_panel_open;
+    unread = g_chat_unread;
+    std::memcpy(room, g_chat_room_code, sizeof(room));
+    std::memcpy(bubble, g_chat_bubble_text, sizeof(bubble));
+    bubble_exp = g_chat_bubble_expire_ns;
+    std::memcpy(notice, g_chat_notice, sizeof(notice));
+    notice_exp = g_chat_notice_expire_ns;
+    dirty = g_chat_ui_dirty;
+    g_chat_ui_dirty = false;
+    const size_t start = (g_chat_count > kChatPanelRows) ? (g_chat_count - kChatPanelRows) : 0;
+    for (size_t i = start; i < g_chat_count && snap_n < kChatPanelRows; ++i) {
+        snap[snap_n++] = g_chat_msgs[i];
+    }
+    pthread_mutex_unlock(&g_chat_mu);
+
+    if (dirty) {
+        if (g_chat_pill_label) {
+            char pbuf[32]{};
+            if (open) {
+                std::snprintf(pbuf, sizeof(pbuf), "Close");
+            } else if (unread > 0) {
+                std::snprintf(pbuf, sizeof(pbuf), "Chat (%d)", unread > 99 ? 99 : unread);
+            } else {
+                std::snprintf(pbuf, sizeof(pbuf), "Chat");
+            }
+            label_set_cstr(base, g_chat_pill_label, pbuf);
+        }
+
+        if (g_chat_panel_bg) {
+            node_set_visible(g_chat_panel_bg, open);
+        }
+
+        if (g_chat_panel_title) {
+            char hbuf[48]{};
+            if (room[0]) {
+                std::snprintf(hbuf, sizeof(hbuf), "Link Play Chat [%s]", room);
+            } else {
+                std::snprintf(hbuf, sizeof(hbuf), "Link Play Chat");
+            }
+            label_set_cstr(base, g_chat_panel_title, hbuf);
+        }
+
+        static constexpr Color3B kPlayerCols[4] = {
+            {139u, 233u, 253u},
+            {255u, 158u, 199u},
+            {255u, 224u, 130u},
+            {165u, 242u, 160u},
+        };
+        for (size_t i = 0; i < kChatPanelRows; ++i) {
+            if (!g_chat_row_labels[i]) continue;
+            if (i < snap_n) {
+                char line[320]{};
+                std::snprintf(line, sizeof(line), "%s: %s", snap[i].name, snap[i].text);
+                const Color3B c = kPlayerCols[static_cast<uint32_t>(snap[i].player_index) & 3u];
+                node_set_color(g_chat_row_labels[i], c.r, c.g, c.b);
+                label_set_cstr(base, g_chat_row_labels[i], line);
+            } else if (i == 0 && snap_n == 0) {
+                node_set_color(g_chat_row_labels[i], 150u, 160u, 180u);
+                label_set_cstr(base, g_chat_row_labels[i], "No messages yet.");
+            } else {
+                label_set_cstr(base, g_chat_row_labels[i], "");
+            }
+        }
+
+        if (g_chat_send_btn_label) {
+            if (notice[0] && now_ns < notice_exp) {
+                label_set_cstr(base, g_chat_send_btn_label, notice);
+            } else {
+                label_set_cstr(base, g_chat_send_btn_label, "Send Message...");
+            }
+        }
+
+        if (g_chat_bubble_label && bubble[0]) {
+            label_set_cstr(base, g_chat_bubble_label, bubble);
+        }
+    }
+
+    if (g_chat_send_btn_label && notice[0] && now_ns >= notice_exp) {
+        pthread_mutex_lock(&g_chat_mu);
+        g_chat_notice[0] = '\0';
+        pthread_mutex_unlock(&g_chat_mu);
+        label_set_cstr(base, g_chat_send_btn_label, "Send Message...");
+    }
+
+    if (g_chat_bubble_bg) {
+        const bool show_bub = !open && bubble[0] != '\0' && now_ns < bubble_exp;
+        node_set_visible(g_chat_bubble_bg, show_bub);
+        if (show_bub) {
+            const int64_t rem_ns = bubble_exp - now_ns;
+            constexpr int64_t kFadeNs = 800000000ll;
+            uint8_t op = 255u;
+            if (rem_ns < kFadeNs) {
+                const int64_t scaled = (rem_ns * 255ll) / kFadeNs;
+                op = (scaled > 0) ? static_cast<uint8_t>(scaled) : 0u;
+            }
+            node_set_opacity(g_chat_bubble_bg, op);
+        }
+    }
+}
+
+void step_lp_chat(Addr base, Addr director, Addr scene, Addr svt, bool is_game) {
+    if (!base || !director || !g_chat_cls) return;
+
+    Addr mp = 0;
+    const bool mp_active = is_linkplay_active(base, &mp);
+    uint64_t token = 0;
+    char room_code[16]{};
+
+    if (mp_active && mp) {
+        token = *reinterpret_cast<const uint64_t*>(mp + 0x88);
+        const char* rptr = nullptr;
+        size_t rlen = 0;
+        if (read_libcxx_str(mp + 0x58, rptr, rlen) && rlen < sizeof(room_code)) {
+            std::memcpy(room_code, rptr, rlen);
+            room_code[rlen] = '\0';
+        }
+    }
+
+    const bool can_show_scene =
+        !is_game && mp_active && token > 0 && scene != 0 &&
+        ((svt == base + kVtLinkPlayResult) ||
+         (svt == base + kVtParallelLinkPlayResult) ||
+         (svt == base + kVtSongSelectScene));
+
+    // Sync background Java poller: pause during GameScene or outside Link Play
+    const bool should_poll = can_show_scene;
+    bool need_sync = false;
+    bool room_changed = false;
+
+    pthread_mutex_lock(&g_chat_mu);
+    if (should_poll != g_chat_synced_active ||
+        (should_poll && (token != g_chat_synced_token || std::strcmp(room_code, g_chat_room_code) != 0))) {
+        need_sync = true;
+        room_changed = (token != g_chat_synced_token || std::strcmp(room_code, g_chat_room_code) != 0);
+        g_chat_synced_active = should_poll;
+        g_chat_synced_token = should_poll ? token : 0;
+        if (!mp_active || room_changed) {
+            g_chat_count = 0;
+            g_chat_last_seq = 0;
+            g_chat_unread = 0;
+            g_chat_panel_open = false;
+            g_chat_bubble_text[0] = '\0';
+            g_chat_bubble_expire_ns = 0;
+            g_chat_notice[0] = '\0';
+            g_chat_notice_expire_ns = 0;
+        }
+        std::snprintf(g_chat_room_code, sizeof(g_chat_room_code), "%s", should_poll ? room_code : "");
+        g_chat_ui_dirty = true;
+    }
+    pthread_mutex_unlock(&g_chat_mu);
+
+    if (need_sync) {
+        jni_sync_chat_session(should_poll, token, room_code);
+    }
+
+    if (scene != g_chat_ui_scene) {
+        reset_chat_ui_ptrs();
+    }
+
+    if (!can_show_scene || scene_has_blocking_modal(base, scene)) {
+        if (g_chat_root) {
+            node_set_visible(g_chat_root, false);
+        }
+        return;
+    }
+
+    if (!g_chat_root) {
+        build_chat_overlay(base, director, scene);
+        pthread_mutex_lock(&g_chat_mu);
+        g_chat_ui_dirty = true;
+        pthread_mutex_unlock(&g_chat_mu);
+    }
+    if (g_chat_root) {
+        node_set_visible(g_chat_root, true);
+        refresh_chat_ui_nodes(base, monotonic_now_ns());
+    }
+}
+
 void hook_mainLoop(Addr director) {
     if (fn_eglGetCurrentContext) {
         void* ctx = fn_eglGetCurrentContext();
@@ -1280,6 +2383,22 @@ void hook_mainLoop(Addr director) {
             g_gl_max_tex_size = 0;
         }
     }
+    const Addr base = g_base.load(std::memory_order_relaxed);
+    const Addr scene = director ? *reinterpret_cast<const Addr*>(director + 0x140) : 0;
+    const Addr svt = scene ? *reinterpret_cast<const Addr*>(scene) : 0;
+    const bool is_game = (base != 0 && svt == base + kVtGameScene);
+
+    if (is_game && g_af_active_song != 0) {
+        if (*reinterpret_cast<const Addr*>(scene + 0x318) == g_af_active_song) {
+            // [GameScene + 0x34c] = 1 marks April Fools unranked in GameScene::onSongComplete (0x1084bac);
+            // [GameScene + 0x4b9] = 1 keeps partner ability sealed (0xee17c4).
+            *reinterpret_cast<uint8_t*>(scene + 0x34c) = 1u;
+            *reinterpret_cast<uint8_t*>(scene + 0x4b9) = 1u;
+        }
+    } else if (!is_game && g_af_active_song != 0 && svt == base + kVtSongSelectScene) {
+        g_af_active_song = 0;
+    }
+
     if ((g_frame_count & 63) == 0) {
         const Addr glview = *reinterpret_cast<const Addr*>(director + 0xf0);
         if (glview) {
@@ -1294,12 +2413,28 @@ void hook_mainLoop(Addr director) {
             }
         }
     }
-    if ((g_frame_count & 31) == 0) {
+    if (!is_game && (g_frame_count & 31) == 0) {
         maintain_texture_cache_lru(director);
     }
     step_async_prewarm(director);
+    step_lp_chat(base, director, scene, svt, is_game);
     ++g_frame_count;
     orig_mainLoop(director);
+}
+
+void hook_songGroupCellVisit(Addr self, Addr renderer, const float* parent_mat, uint32_t flags, uint32_t arg4) {
+    if (parent_mat && g_song_group_scroll_frame != g_frame_count) {
+        if (g_song_group_scroll_frame + 1ull == g_frame_count &&
+            (std::fabs(parent_mat[12] - g_last_song_group_scroll_x) > 0.5f ||
+             std::fabs(parent_mat[13] - g_last_song_group_scroll_y) > 0.5f)) {
+            g_last_scroll_active_frame = g_frame_count;
+        }
+        g_last_song_group_scroll_x = parent_mat[12];
+        g_last_song_group_scroll_y = parent_mat[13];
+        g_song_group_scroll_frame = g_frame_count;
+    }
+    if (cell_offscreen(self, parent_mat, 160.0f)) return;
+    orig_songGroupCellVisit(self, renderer, parent_mat, flags, arg4);
 }
 
 void hook_packCellVisit(Addr self, Addr renderer, const float* parent_mat, uint32_t flags, uint32_t arg4) {
@@ -1376,11 +2511,87 @@ void hook_diffClosureInvoke(Addr closure, Addr* ref_ptr, uint32_t* event_ptr) {
     }
 }
 
+bool launch_april_fools_game(Addr base, Addr af_song) {
+    if (!base || !af_song) return false;
+    const Addr director = reinterpret_cast<FnDirectorGetInstance>(base + kFnDirectorGetInstance)();
+    if (!director) return false;
+
+    const Addr ctx_slot = *reinterpret_cast<const Addr*>(base + kGlobalContextSlot);
+    const Addr ctx = ctx_slot ? *reinterpret_cast<const Addr*>(ctx_slot) : 0;
+    if (ctx) {
+        const Addr bgm_mgr = *reinterpret_cast<const Addr*>(ctx + 0xa8);
+        if (bgm_mgr) {
+            reinterpret_cast<void (*)(Addr, uint32_t, Addr, uint32_t)>(base + kFnStopPreviewBgm)(
+                bgm_mgr, 1u, 0, 1u);
+        }
+        const Addr sfx_mgr = *reinterpret_cast<const Addr*>(ctx + 0x10);
+        if (sfx_mgr) {
+            reinterpret_cast<FnPlaySfx>(base + kFnPlaySfx)(sfx_mgr, 500u, 0u, 0u);
+        }
+    }
+
+    const Addr cur_song_str = *reinterpret_cast<const Addr*>(base + kGlobalCurSongIdSlot);
+    if (cur_song_str) {
+        char af_sid[65]{};
+        if (read_song_id(af_song, af_sid)) {
+            assign_libcxx_str(base, cur_song_str, af_sid);
+        }
+    }
+    uint32_t* const cur_diff_ptr = *reinterpret_cast<uint32_t* const*>(base + kGlobalCurDiffSlot);
+    if (cur_diff_ptr) {
+        *cur_diff_ptr = 2u;
+    }
+
+    void* gs_mem = reinterpret_cast<FnOperatorNew>(base + kPltOperatorNew)(0x4f0);
+    if (!gs_mem) return false;
+    const Addr gs = reinterpret_cast<Addr>(gs_mem);
+
+    using FnGameSceneCtor = void (*)(
+        Addr self, Addr song, uint32_t diff, uint32_t game_mode,
+        uint32_t w4, uint32_t w5, uint32_t w6, Addr x7,
+        uint64_t stk0_return_target, uint64_t stk1, uint64_t stk2,
+        uint64_t stk3, uint64_t stk4_is_ranked, uint64_t stk5_gauge);
+    // gauge_mode=0u (Normal Recall Gauge + standard Music Play HUD/PauseLayer),
+    // stk0=1ull (returns to SongSelectScene on Quit/Result), stk4=1ull ([gs+0x4b9]=1 partner skill sealed), stk5=100ull.
+    reinterpret_cast<FnGameSceneCtor>(base + kFnGameSceneCtor)(
+        gs, af_song, 2u, 0u, 0u, 0u, 0u, 0,
+        1ull, 0ull, 0ull, 0ull, 1ull, 100ull);
+
+    const Addr trans = reinterpret_cast<Addr (*)(Addr, uint32_t)>(base + kFnCreateGameTransition)(gs, 0u);
+    if (!trans) return false;
+    reinterpret_cast<void (*)(Addr, Addr)>(base + kFnDirectorReplaceScene)(director, trans);
+    return true;
+}
+
 void hook_songSelectedThunk(Addr delegate_this, Addr song, uint32_t diff, uint32_t w3, Addr x4, uint32_t w5, uint32_t w6) {
     const Addr base = g_base.load(std::memory_order_relaxed);
     if (base && delegate_this > 0x308 && song != 0) {
         const Addr scene = delegate_this - 0x308;
         if (*reinterpret_cast<const Addr*>(scene) == base + kVtSongSelectScene) {
+            if ((w5 & 1u) != 0u) {
+                g_af_active_song = 0;
+                if (read_april_fools_pref() && !is_linkplay_active(base)) {
+                    char sid[65]{};
+                    if (read_song_id(song, sid)) {
+                        const int af_idx = find_af_parent(sid);
+                        if (af_idx >= 0) {
+                            const Addr af_song = get_or_create_af_song(base, static_cast<size_t>(af_idx), song);
+                            if (af_song && !is_local_chart_stub_or_missing(af_song, 2u)) {
+                                g_af_active_song = af_song;
+                                __android_log_print(ANDROID_LOG_INFO, TAG,
+                                    "April Fools intercept: %s (diff=%u) -> %s (diff=2, unranked)",
+                                    sid, diff, kAfEntries[af_idx].af_id);
+                                if (launch_april_fools_game(base, af_song)) {
+                                    return;
+                                }
+                            }
+                            __android_log_print(ANDROID_LOG_WARN, TAG,
+                                "April Fools chart missing/stub for %s -> falling back to normal song",
+                                kAfEntries[af_idx].af_id);
+                        }
+                    }
+                }
+            }
             if (!is_playable_difficulty(song, diff)) {
                 char sid[65]{};
                 read_song_id(song, sid);
@@ -1823,7 +3034,10 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
     g_predict_pending_pin = false;
     g_pack_scroll_frame = 0;
     g_song_scroll_frame = 0;
+    g_song_group_scroll_frame = 0;
     g_last_scroll_active_frame = 0;
+    reset_chat_ui_ptrs();
+    init_chat_jni(env);
 
     if (g_installed.load(std::memory_order_acquire)) {
         release_all_tex_pins(true);
@@ -1840,6 +3054,7 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
         return JNI_FALSE;
     }
     g_base.store(base, std::memory_order_release);
+    derive_api_origin(base);
     init_memory_tier();
     g_jacket_helper_ok =
         (*reinterpret_cast<const uint32_t*>(base + kFnGetJacketPath) == kPinJacket0) &&
@@ -1873,6 +3088,10 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
                      reinterpret_cast<void*>(&hook_songCellVisit),
                      reinterpret_cast<void**>(&orig_songCellVisit),
                      base + kOrigWidgetVisit);
+    ok &= patch_slot(base + kVtSongGroupCell + 0x338,
+                     reinterpret_cast<void*>(&hook_songGroupCellVisit),
+                     reinterpret_cast<void**>(&orig_songGroupCellVisit),
+                     base + kOrigWidgetVisit);
     ok &= patch_slot(base + kVtDiffClosure + 0x30,
                      reinterpret_cast<void*>(&hook_diffClosureInvoke),
                      reinterpret_cast<void**>(&orig_diffClosureInvoke),
@@ -1885,15 +3104,28 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
                      reinterpret_cast<void*>(&hook_resultInit),
                      reinterpret_cast<void**>(&orig_resultInit),
                      base + kOrigResultInit);
+    ok &= patch_slot(base + kVtAfGetClosure + 0x30,
+                     reinterpret_cast<void*>(&hook_aprilFoolsGet),
+                     reinterpret_cast<void**>(&orig_afGet),
+                     base + kOrigAfGet);
+    ok &= patch_slot(base + kVtAfSetClosure + 0x30,
+                     reinterpret_cast<void*>(&hook_aprilFoolsSet),
+                     reinterpret_cast<void**>(&orig_afSet),
+                     base + kOrigAfSet);
 
     ok &= patch_slot(base + kGotBufferData, reinterpret_cast<void*>(&hook_glBufferData),
                      reinterpret_cast<void**>(&orig_glBufferData), 0, "glBufferData");
     ok &= patch_slot(base + kGotTexImage2D, reinterpret_cast<void*>(&hook_glTexImage2D),
                      reinterpret_cast<void**>(&orig_glTexImage2D), 0, "glTexImage2D");
 
+    const bool af_pref = read_april_fools_pref();
+    if (af_pref) {
+        enqueue_af_jackets();
+    }
+
     g_installed.store(ok, std::memory_order_release);
     __android_log_print(ANDROID_LOG_INFO, TAG,
-        "Hooks active (base=%p files_dir=%s ok=%d mode=" AKAINE_PERF_MODE "-r17-amiya-perf tier=%c tex_budget=%lluMB avail=%lluMB static_prewarm=%d predictive=%d jacket_pin=%d char_pin=%d)",
+        "Hooks active (base=%p files_dir=%s ok=%d mode=" AKAINE_PERF_MODE "-r18-x10 tier=%c tex_budget=%lluMB avail=%lluMB static_prewarm=%d predictive=%d jacket_pin=%d char_pin=%d af_pref=%d chat_jni=%d api=%s)",
         reinterpret_cast<void*>(base),
         g_files_dir[0] ? g_files_dir : "<unset>",
         ok ? 1 : 0,
@@ -1903,8 +3135,204 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
         g_static_prewarm_enabled ? 1 : 0,
         g_predictive_enabled ? 1 : 0,
         g_jacket_helper_ok ? 1 : 0,
-        g_char_mgr_ok ? 1 : 0);
+        g_char_mgr_ok ? 1 : 0,
+        af_pref ? 1 : 0,
+        g_chat_cls ? 1 : 0,
+        g_api_origin);
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_cocos2dx_lib_AkaineLinkPlayChat73_nativeOnChatPayload(
+    JNIEnv* env, jclass, jstring jroom, jint jseq, jstring jencoded) {
+    if (!env) return;
+    const char* room_utf = jroom ? env->GetStringUTFChars(jroom, nullptr) : nullptr;
+    const char* enc_utf = jencoded ? env->GetStringUTFChars(jencoded, nullptr) : nullptr;
+
+    const int64_t now_ns = monotonic_now_ns();
+    pthread_mutex_lock(&g_chat_mu);
+    if (room_utf && room_utf[0] && g_chat_room_code[0] && std::strcmp(room_utf, g_chat_room_code) != 0) {
+        pthread_mutex_unlock(&g_chat_mu);
+        if (room_utf) env->ReleaseStringUTFChars(jroom, room_utf);
+        if (enc_utf) env->ReleaseStringUTFChars(jencoded, enc_utf);
+        return;
+    }
+    if (enc_utf && enc_utf[0]) {
+        const char* p = enc_utf;
+        while (*p) {
+            const char* nl = std::strchr(p, '\n');
+            const size_t line_len = nl ? static_cast<size_t>(nl - p) : std::strlen(p);
+            if (line_len > 0) {
+                char line[384]{};
+                const size_t cp = (line_len < sizeof(line) - 1) ? line_len : (sizeof(line) - 1);
+                std::memcpy(line, p, cp);
+                line[cp] = '\0';
+
+                char* t1 = std::strchr(line, '\t');
+                char* t2 = t1 ? std::strchr(t1 + 1, '\t') : nullptr;
+                char* t3 = t2 ? std::strchr(t2 + 1, '\t') : nullptr;
+                if (t1 && t2 && t3) {
+                    *t1 = '\0';
+                    *t2 = '\0';
+                    *t3 = '\0';
+                    const int32_t seq = std::atoi(line);
+                    const int32_t pidx = std::atoi(t1 + 1);
+                    const char* name = t2 + 1;
+                    const char* text = t3 + 1;
+                    if (seq > g_chat_last_seq && text[0] != '\0') {
+                        g_chat_last_seq = seq;
+                        if (g_chat_count >= kChatCap) {
+                            std::memmove(&g_chat_msgs[0], &g_chat_msgs[1], (kChatCap - 1) * sizeof(ChatMsg));
+                            g_chat_count = kChatCap - 1;
+                        }
+                        ChatMsg& dst = g_chat_msgs[g_chat_count++];
+                        dst.seq = seq;
+                        dst.player_index = pidx;
+                        std::snprintf(dst.name, sizeof(dst.name), "%s", name);
+                        std::snprintf(dst.text, sizeof(dst.text), "%s", text);
+                        if (!g_chat_panel_open) {
+                            ++g_chat_unread;
+                        }
+                        std::snprintf(g_chat_bubble_text, sizeof(g_chat_bubble_text), "%s: %s", dst.name, dst.text);
+                        g_chat_bubble_expire_ns = now_ns + 4000000000ll;
+                        g_chat_ui_dirty = true;
+                    }
+                }
+            }
+            if (!nl) break;
+            p = nl + 1;
+        }
+    }
+    if (jseq > g_chat_last_seq) {
+        g_chat_last_seq = jseq;
+    }
+    pthread_mutex_unlock(&g_chat_mu);
+
+    if (room_utf) env->ReleaseStringUTFChars(jroom, room_utf);
+    if (enc_utf) env->ReleaseStringUTFChars(jencoded, enc_utf);
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_cocos2dx_lib_AkaineLinkPlayChat73_nativeOnSendError(JNIEnv*, jclass, jint err_code) {
+    const int64_t now_ns = monotonic_now_ns();
+    pthread_mutex_lock(&g_chat_mu);
+    if (err_code == 1299) {
+        std::snprintf(g_chat_notice, sizeof(g_chat_notice), "Slow down...");
+    } else if (err_code == 1298) {
+        std::snprintf(g_chat_notice, sizeof(g_chat_notice), "Invalid message");
+    } else if (err_code == 108) {
+        std::snprintf(g_chat_notice, sizeof(g_chat_notice), "Room disconnected");
+    } else {
+        std::snprintf(g_chat_notice, sizeof(g_chat_notice), "Send failed (%d)", static_cast<int>(err_code));
+    }
+    g_chat_notice_expire_ns = now_ns + 2500000000ll;
+    g_chat_ui_dirty = true;
+    pthread_mutex_unlock(&g_chat_mu);
+}
+
+static size_t append_json_escaped(char* dst, size_t cap, size_t pos, const char* s) {
+    auto put = [&](char c) {
+        if (pos + 1 < cap) dst[pos] = c;
+        ++pos;
+    };
+    put('"');
+    if (s) {
+        for (const unsigned char* p = reinterpret_cast<const unsigned char*>(s); *p; ++p) {
+            if (*p == '"' || *p == '\\') {
+                put('\\');
+                put(static_cast<char>(*p));
+            } else if (*p < 0x20u) {
+                put(' ');
+            } else {
+                put(static_cast<char>(*p));
+            }
+        }
+    }
+    put('"');
+    if (pos < cap) dst[pos] = '\0';
+    else if (cap > 0) dst[cap - 1] = '\0';
+    return pos;
+}
+
+extern "C" __attribute__((visibility("default")))
+void* akaine_perf73_song_selected_thunk_ptr() {
+    return reinterpret_cast<void*>(&hook_songSelectedThunk);
+}
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_april_fools_get() {
+    return read_april_fools_pref() ? 1 : 0;
+}
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_april_fools_set(int enabled, int show_dialog) {
+    if (!g_installed.load(std::memory_order_acquire) || !is_owner()) return 0;
+    set_april_fools_pref(enabled != 0, show_dialog != 0);
+    return 1;
+}
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_chat_send(const char* text) {
+    if (!text || !text[0] || !g_installed.load(std::memory_order_acquire)) return 0;
+    return jni_enqueue_chat_send(text) ? 1 : 0;
+}
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_chat_set_panel(int open) {
+    if (!g_installed.load(std::memory_order_acquire)) return 0;
+    pthread_mutex_lock(&g_chat_mu);
+    g_chat_panel_open = (open != 0);
+    if (g_chat_panel_open) g_chat_unread = 0;
+    g_chat_ui_dirty = true;
+    pthread_mutex_unlock(&g_chat_mu);
+    return 1;
+}
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_chat_snapshot(char* out_buf, int out_cap) {
+    if (!out_buf || out_cap <= 2) return 0;
+    const size_t cap = static_cast<size_t>(out_cap);
+    size_t pos = 0;
+
+    auto append_raw = [&](const char* s) {
+        const size_t n = std::strlen(s);
+        if (pos + n < cap) {
+            std::memcpy(out_buf + pos, s, n);
+            out_buf[pos + n] = '\0';
+        }
+        pos += n;
+    };
+
+    pthread_mutex_lock(&g_chat_mu);
+    char hdr[160]{};
+    std::snprintf(hdr, sizeof(hdr),
+        "{\"active\":%s,\"panel_open\":%s,\"seq\":%d,\"unread\":%d,\"room_code\":",
+        g_chat_synced_active ? "true" : "false",
+        g_chat_panel_open ? "true" : "false",
+        g_chat_last_seq,
+        g_chat_unread);
+    append_raw(hdr);
+    pos = append_json_escaped(out_buf, cap, pos, g_chat_room_code);
+    append_raw(",\"messages\":[");
+    for (size_t i = 0; i < g_chat_count; ++i) {
+        if (i > 0) append_raw(",");
+        char mh[96]{};
+        std::snprintf(mh, sizeof(mh), "{\"seq\":%d,\"player_index\":%d,\"name\":",
+            g_chat_msgs[i].seq, g_chat_msgs[i].player_index);
+        append_raw(mh);
+        pos = append_json_escaped(out_buf, cap, pos, g_chat_msgs[i].name);
+        append_raw(",\"text\":");
+        pos = append_json_escaped(out_buf, cap, pos, g_chat_msgs[i].text);
+        append_raw("}");
+    }
+    append_raw("]}");
+    pthread_mutex_unlock(&g_chat_mu);
+
+    if (pos >= cap) {
+        out_buf[cap - 1] = '\0';
+        return 0;
+    }
+    return static_cast<int>(pos);
 }
 
 
@@ -2148,6 +3576,33 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv*, jclass) {
         "Hooks active (base=%p ok=%d mode=" AKAINE_PERF_MODE "-reloc)",
         reinterpret_cast<void*>(base), ok ? 1 : 0);
     return ok ? JNI_TRUE : JNI_FALSE;
+}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_cocos2dx_lib_AkaineLinkPlayChat73_nativeOnChatPayload(JNIEnv*, jclass, jstring, jint, jstring) {}
+
+extern "C" JNIEXPORT void JNICALL
+Java_org_cocos2dx_lib_AkaineLinkPlayChat73_nativeOnSendError(JNIEnv*, jclass, jint) {}
+
+extern "C" __attribute__((visibility("default")))
+void* akaine_perf73_song_selected_thunk_ptr() { return nullptr; }
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_april_fools_get() { return 0; }
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_april_fools_set(int, int) { return 0; }
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_chat_send(const char*) { return 0; }
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_chat_set_panel(int) { return 0; }
+
+extern "C" __attribute__((visibility("default")))
+int akaine_perf73_chat_snapshot(char* out_buf, int out_cap) {
+    if (out_buf && out_cap > 2) std::snprintf(out_buf, static_cast<size_t>(out_cap), "{\"active\":false}");
+    return 0;
 }
 
 #endif

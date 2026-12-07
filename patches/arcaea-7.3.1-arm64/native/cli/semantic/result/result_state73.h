@@ -24,8 +24,10 @@ inline bool pointer(Address at, Address value) {
 }
 inline View inspect(Reader& h, Address scene, const char* klass) {
     View out;
-    if (strcmp(klass, "21NormalGameResultScene") || !h.readable(scene, 0x2f0)
-        || h.get<Address>(scene) != module.base + 0x1c08008) return out;
+    const bool is_normal = !strcmp(klass, "21NormalGameResultScene") && h.readable(scene, 0x2f0) && h.get<Address>(scene) == module.base + 0x1c08008;
+    const bool is_lp = !strcmp(klass, "23LinkPlayGameResultScene") && h.readable(scene, 0x2f0) && h.get<Address>(scene) == module.base + 0x1ba86c8;
+    const bool is_plp = !strcmp(klass, "31ParallelLinkPlayGameResultScene") && h.readable(scene, 0x2f0) && h.get<Address>(scene) == module.base + 0x1bfa7c8;
+    if (!is_normal && !is_lp && !is_plp) return out;
     out.reason = "native_guard";
     if (!official_thread() || !pins() || h.get<unsigned char>(scene + 0x1c0) != 1) return out;
     const Address model = h.get<Address>(scene + 0x2e8);
