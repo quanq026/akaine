@@ -356,19 +356,23 @@ Addr g_chat_pill_label = 0;
 Addr g_chat_bubble_bg = 0;
 Addr g_chat_bubble_label = 0;
 Addr g_chat_panel_bg = 0;
+Addr g_chat_panel_tray_s9 = 0;
 Addr g_chat_panel_title = 0;
 Addr g_chat_row_labels[kChatPanelRows]{};
+Addr g_chat_send_node = 0;
 Addr g_chat_send_norm = 0;
 Addr g_chat_send_press = 0;
 Addr g_chat_send_btn_label = 0;
 int64_t g_chat_send_flash_expire_ns = 0;
 int g_chat_layout_mode = -1;
-float g_chat_cur_pill_x = 298.0f;
-float g_chat_cur_pill_y = 16.0f;
-float g_chat_cur_panel_x = 18.0f;
-float g_chat_cur_panel_y = 65.0f;
-float g_chat_cur_send_x = 114.0f;
-float g_chat_cur_send_y = 75.0f;
+float g_chat_layout_win_w = 0.0f;
+float g_chat_layout_rmargin = -1.0f;
+float g_chat_cur_pill_x = 1088.0f;
+float g_chat_cur_pill_y = 21.0f;
+float g_chat_cur_panel_x = 748.5f;
+float g_chat_cur_panel_y = 70.0f;
+float g_chat_cur_send_x = 768.0f;
+float g_chat_cur_send_y = 80.0f;
 
 using FnMainLoop = void (*)(Addr);
 using FnVisit5 = void (*)(Addr, Addr, const float*, uint32_t, uint32_t);
@@ -1463,6 +1467,11 @@ inline void node_set_scale(Addr node, float s) {
     reinterpret_cast<void (*)(Addr, float)>(*reinterpret_cast<const Addr*>(vt + 0x80))(node, s);
 }
 
+inline void node_set_scale_xy(Addr node, float sx, float sy) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    reinterpret_cast<void (*)(Addr, float, float)>(*reinterpret_cast<const Addr*>(vt + 0x90))(node, sx, sy);
+}
+
 inline void node_set_position(Addr node, float x, float y) {
     const Addr vt = *reinterpret_cast<const Addr*>(node);
     const Vec2 p{x, y};
@@ -2127,32 +2136,68 @@ void reset_chat_ui_ptrs() {
     g_chat_bubble_bg = 0;
     g_chat_bubble_label = 0;
     g_chat_panel_bg = 0;
+    g_chat_panel_tray_s9 = 0;
     g_chat_panel_title = 0;
     for (size_t i = 0; i < kChatPanelRows; ++i) g_chat_row_labels[i] = 0;
+    g_chat_send_node = 0;
     g_chat_send_norm = 0;
     g_chat_send_press = 0;
     g_chat_send_btn_label = 0;
     g_chat_send_flash_expire_ns = 0;
     g_chat_layout_mode = -1;
+    g_chat_layout_win_w = 0.0f;
+    g_chat_layout_rmargin = -1.0f;
 }
 
-void apply_chat_layout_mode(bool inline_bar) {
-    const int mode = inline_bar ? 1 : 0;
-    if (mode == g_chat_layout_mode) return;
+void apply_chat_layout_mode(bool right_inline, float right_margin) {
+    const int mode = right_inline ? 1 : 0;
+    if (mode == g_chat_layout_mode &&
+        std::fabs(g_win_w - g_chat_layout_win_w) < 0.5f &&
+        std::fabs(right_margin - g_chat_layout_rmargin) < 0.5f) {
+        return;
+    }
     g_chat_layout_mode = mode;
+    g_chat_layout_win_w = g_win_w;
+    g_chat_layout_rmargin = right_margin;
 
-    const float pill_x = inline_bar ? 298.0f : 18.0f;
-    const float pill_y = inline_bar ? 16.0f : 65.0f;
-    const float bub_x = inline_bar ? 462.0f : 196.0f;
-    const float bub_y = inline_bar ? 13.5f : 62.5f;
-    const float panel_x = 18.0f;
-    const float panel_y = inline_bar ? 65.0f : 114.0f;
+    float pill_x = 18.0f;
+    float pill_y = 65.0f;
+    float bub_x = 196.0f;
+    float bub_y = 62.5f;
+    float panel_x = 18.0f;
+    float panel_y = 114.0f;
+    float send_local_x = kChatSendLocalX;
+
+    if (right_inline) {
+        const float win_w = (g_win_w > 400.0f) ? g_win_w : 1280.0f;
+        pill_x = win_w - right_margin - kChatPillW;
+        pill_y = 21.0f;
+        bub_x = pill_x - kChatBubbleW + 12.0f;
+        bub_y = 18.5f;
+        panel_x = win_w - 20.0f - kChatPanelW;
+        panel_y = 70.0f;
+        send_local_x = 19.5f;
+
+        if (g_chat_panel_tray_s9) {
+            node_set_scale_xy(g_chat_panel_tray_s9, -0.55f, 0.55f);
+            node_set_position(g_chat_panel_tray_s9, kChatPanelW, 0.0f);
+        }
+    } else {
+        if (g_chat_panel_tray_s9) {
+            node_set_scale_xy(g_chat_panel_tray_s9, 0.55f, 0.55f);
+            node_set_position(g_chat_panel_tray_s9, 0.0f, 0.0f);
+        }
+    }
+
+    if (g_chat_send_node) {
+        node_set_position(g_chat_send_node, send_local_x, kChatSendLocalY);
+    }
 
     g_chat_cur_pill_x = pill_x;
     g_chat_cur_pill_y = pill_y;
     g_chat_cur_panel_x = panel_x;
     g_chat_cur_panel_y = panel_y;
-    g_chat_cur_send_x = panel_x + kChatSendLocalX;
+    g_chat_cur_send_x = panel_x + send_local_x;
     g_chat_cur_send_y = panel_y + kChatSendLocalY;
 
     if (g_chat_pill_bg) node_set_position(g_chat_pill_bg, pill_x, pill_y);
@@ -2239,6 +2284,7 @@ void build_chat_overlay(Addr base, Addr director, Addr scene) {
             1334.0f, 314.0f, 805.0f, 95.0f, 440.0f, 120.0f,
             930.0f, 420.0f, 0.55f);
         if (tray_s9) node_add_child_z(panel, tray_s9, 0);
+        g_chat_panel_tray_s9 = tray_s9;
 
         const Addr hdr_lbl = create_ttf_label(
             base, "LINK PLAY CHAT", "Fonts/Exo-SemiBold.ttf", 16.0f, 224u, 204u, 255u);
@@ -2293,6 +2339,7 @@ void build_chat_overlay(Addr base, Addr director, Addr scene) {
                 node_add_child_z(send_node, slbl, 2);
                 g_chat_send_btn_label = slbl;
             }
+            g_chat_send_node = send_node;
             g_chat_send_norm = send_norm;
             g_chat_send_press = send_press;
         }
@@ -2386,22 +2433,49 @@ bool is_sticker_tray_expanded(Addr base, Addr scene, Addr svt) {
     return false;
 }
 
-bool compute_chat_layout_inline(Addr base, Addr scene, Addr svt) {
+bool is_widget_truly_visible(Addr node, Addr stop_ancestor) {
+    if (!node) return false;
+    if (*reinterpret_cast<const uint8_t*>(node + 0x314) == 0u ||
+        *reinterpret_cast<const uint8_t*>(node + 0x315) == 0u) {
+        return false;
+    }
+    Addr cur = node;
+    for (int depth = 0; cur && depth < 12; ++depth) {
+        if (*reinterpret_cast<const uint8_t*>(cur + 0x1c1) == 0u) return false;
+        if (*reinterpret_cast<const uint8_t*>(cur + 0x1d1) == 0u) return false;
+        if (cur == stop_ancestor) break;
+        cur = *reinterpret_cast<const Addr*>(cur + 0x148);
+    }
+    return true;
+}
+
+bool compute_chat_layout(Addr base, Addr scene, Addr svt, float& out_right_margin) {
+    out_right_margin = 20.0f;
     if (!base || !scene || svt != base + kVtSongSelectScene) return false;
+    // Keep ReadyUpLayer in elevated left mode above Back so bottom-right READY button stays completely unobstructed.
+    if (node_has_visible_vt_depth2(
+            scene, base + kVtReadyUpLayer, base + kVtReadyUpLayer, base + kVtReadyUpLayer)) {
+        return false;
+    }
     const uint32_t lp_drawer_mode = *reinterpret_cast<const uint32_t*>(scene + 0x4b0);
-    if (lp_drawer_mode != 0u) return true;
     const Addr lobby = *reinterpret_cast<const Addr*>(scene + 0x4b8);
-    if (lobby && *reinterpret_cast<const Addr*>(lobby) == base + kVtLobbyLayer &&
-        *reinterpret_cast<const uint8_t*>(lobby + 0x1c1) != 0u) {
-        return true;
-    }
+    const bool lobby_vis = lobby &&
+        *reinterpret_cast<const Addr*>(lobby) == base + kVtLobbyLayer &&
+        *reinterpret_cast<const uint8_t*>(lobby + 0x1c1) != 0u;
     const Addr voting = *reinterpret_cast<const Addr*>(scene + 0x4c0);
-    if (voting && *reinterpret_cast<const Addr*>(voting) == base + kVtVotingLayer &&
-        *reinterpret_cast<const uint8_t*>(voting + 0x1c1) != 0u) {
-        return true;
+    const bool voting_vis = voting &&
+        *reinterpret_cast<const Addr*>(voting) == base + kVtVotingLayer &&
+        *reinterpret_cast<const uint8_t*>(voting + 0x1c1) != 0u;
+    if (lp_drawer_mode == 0u && !lobby_vis && !voting_vis) {
+        return false;
     }
-    return node_has_visible_vt_depth2(
-        scene, base + kVtReadyUpLayer, base + kVtReadyUpLayer, base + kVtReadyUpLayer);
+    if (lobby_vis) {
+        const Addr skip_btn = *reinterpret_cast<const Addr*>(lobby + 0x880);
+        if (is_widget_truly_visible(skip_btn, lobby)) {
+            out_right_margin = 292.0f;
+        }
+    }
+    return true;
 }
 
 void refresh_chat_ui_nodes(Addr base, int64_t now_ns) {
@@ -2611,7 +2685,9 @@ void step_lp_chat(Addr base, Addr director, Addr scene, Addr svt, bool is_game) 
         pthread_mutex_unlock(&g_chat_mu);
     }
     if (g_chat_root) {
-        apply_chat_layout_mode(compute_chat_layout_inline(base, scene, svt));
+        float right_margin = 20.0f;
+        const bool right_inline = compute_chat_layout(base, scene, svt, right_margin);
+        apply_chat_layout_mode(right_inline, right_margin);
         node_set_visible(g_chat_root, true);
         refresh_chat_ui_nodes(base, monotonic_now_ns());
     }
