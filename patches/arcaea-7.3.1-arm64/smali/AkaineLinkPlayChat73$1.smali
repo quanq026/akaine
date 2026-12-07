@@ -21,7 +21,7 @@
 .method constructor <init>()V
     .registers 1
 
-    .line 86
+    .line 93
     invoke-direct {p0}, Ljava/lang/Object;-><init>()V
 
     return-void
@@ -32,9 +32,9 @@
 .method public run()V
     .registers 1
 
-    .line 89
+    .line 96
     invoke-static {}, Lorg/cocos2dx/lib/AkaineLinkPlayChat73;->access$000()V
 
-    .line 90
+    .line 97
     return-void
 .end method

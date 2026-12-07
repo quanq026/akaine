@@ -62,6 +62,8 @@ constexpr const char* kBuiltinSeedPaths[] = {
     "layouts/1080/mainmenu/main_more_pressed.png",
     "layouts/1080/mainmenu/main_network_disabled.png",
     "layouts/multiplayer/voting/extra-message.png",
+    "layouts/1080/network/oauth/oauth-textbox.png",
+    "layouts/1080/network/oauth/oauth-textbox-pressed.png",
     "layouts/multiplayer/voting/btn-back-onlinealt-pressed.png",
     "layouts/multiplayer/voting/btn-back-onlinealt.png",
     "layouts/multiplayer/voting/btn-back-onlinealt-backing.png",

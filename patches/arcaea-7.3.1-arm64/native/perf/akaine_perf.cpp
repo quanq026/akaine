@@ -48,6 +48,10 @@ constexpr Addr kVtDialogLayerV2 = 0x1bcd838;
 constexpr Addr kVtSettingsLayerV2 = 0x1c20a20;
 constexpr Addr kVtLinkPlayResult = 0x1ba86c8;
 constexpr Addr kVtParallelLinkPlayResult = 0x1bfa7c8;
+constexpr Addr kVtLobbyLayer = 0x1c05220;
+constexpr Addr kVtVotingLayer = 0x1b8cc80;
+constexpr Addr kVtReadyUpLayer = 0x1b70698;
+constexpr Addr kVtStickerTray = 0x1bdfc20;
 constexpr Addr kVtAfGetClosure = 0x1c0cd68; // Stamina Notification getter -> April Fools getter (+0x30)
 constexpr Addr kVtAfSetClosure = 0x1b64960; // Stamina Notification setter -> April Fools setter (+0x30)
 
@@ -95,12 +99,15 @@ constexpr Addr kFnGameSceneCtor = 0xc3adc8;
 constexpr Addr kFnCreateGameTransition = 0x96ede8;
 constexpr Addr kFnDirectorReplaceScene = 0x125ed18;
 constexpr Addr kFnNodeCreate = 0x16734f0;
+constexpr Addr kFnSpriteCreate = 0xba2924;
+constexpr Addr kFnScale9Create = 0x13f9850;
 constexpr Addr kFnLabelCreate = 0x12e52d4;
+constexpr Addr kFnLabelCreateWithTTF = 0xcd23cc;
+constexpr Addr kFnUiTextSetString = 0x11ce308;
 constexpr Addr kFnLabelSetString = 0x1aa7b2c;
 constexpr Addr kFnLabelSetSystemFontName = 0x84f35c;
 constexpr Addr kFnLabelSetSystemFontSize = 0xb9fdec;
 constexpr Addr kFnLabelSetMaxLineWidth = 0x10445e4;
-constexpr Addr kFnLayerColorCreate = 0x1445f98;
 constexpr Addr kFnTouchListenerCreate = 0x824838;
 constexpr Addr kFnTouchListenerSetSwallow = 0x960fa0;
 constexpr Addr kFnAddEventListenerSgp = 0xa41584;
@@ -205,6 +212,7 @@ float g_win_h = 720.0f;
 uint64_t g_frame_count = 0;
 bool g_jacket_helper_ok = false;
 bool g_char_mgr_ok = false;
+bool g_chat_ui_pins_ok = false;
 
 void* (*fn_eglGetCurrentContext)() = nullptr;
 void* g_last_egl_ctx = nullptr;
@@ -302,8 +310,9 @@ Addr g_af_active_song = 0;
 // Link Play Chat JNI + Cocos2d-x overlay state
 struct Vec2 { float x; float y; };
 struct Size { float width; float height; };
+struct Rect { float x; float y; float width; float height; };
+static_assert(sizeof(Rect) == 16, "Rect must be 16 bytes");
 struct Color3B { uint8_t r; uint8_t g; uint8_t b; };
-struct Color4B { uint8_t r; uint8_t g; uint8_t b; uint8_t a; };
 
 struct ChatMsg {
     int32_t seq = 0;
@@ -341,13 +350,25 @@ int64_t g_chat_notice_expire_ns = 0;
 Addr g_chat_ui_scene = 0;
 Addr g_chat_root = 0;
 Addr g_chat_pill_bg = 0;
+Addr g_chat_pill_norm = 0;
+Addr g_chat_pill_press = 0;
 Addr g_chat_pill_label = 0;
 Addr g_chat_bubble_bg = 0;
 Addr g_chat_bubble_label = 0;
 Addr g_chat_panel_bg = 0;
 Addr g_chat_panel_title = 0;
 Addr g_chat_row_labels[kChatPanelRows]{};
+Addr g_chat_send_norm = 0;
+Addr g_chat_send_press = 0;
 Addr g_chat_send_btn_label = 0;
+int64_t g_chat_send_flash_expire_ns = 0;
+int g_chat_layout_mode = -1;
+float g_chat_cur_pill_x = 298.0f;
+float g_chat_cur_pill_y = 16.0f;
+float g_chat_cur_panel_x = 18.0f;
+float g_chat_cur_panel_y = 65.0f;
+float g_chat_cur_send_x = 114.0f;
+float g_chat_cur_send_y = 75.0f;
 
 using FnMainLoop = void (*)(Addr);
 using FnVisit5 = void (*)(Addr, Addr, const float*, uint32_t, uint32_t);
@@ -371,12 +392,14 @@ using FnDialogLayerCreate = Addr (*)(const LibcxxString*, Addr, int32_t, const L
 using FnSongFactory = Addr (*)(Addr, uint32_t);
 using FnDirectorGetInstance = Addr (*)();
 using FnNodeCreate = Addr (*)();
+using FnScale9Create = Addr (*)();
+using FnScale9InitWithFile = bool (*)(Addr, const LibcxxString*, const Rect*, const Rect*);
 using FnLabelCreate = Addr (*)();
+using FnLabelCreateWithTTF = Addr (*)(const LibcxxString*, const LibcxxString*, float);
 using FnLabelSetString = void (*)(Addr, const LibcxxString*);
 using FnLabelSetSystemFontName = void (*)(Addr, const LibcxxString*);
 using FnLabelSetSystemFontSize = void (*)(Addr, float);
 using FnLabelSetMaxLineWidth = void (*)(Addr, float);
-using FnLayerColorCreate = Addr (*)(const Color4B*);
 using FnTouchListenerCreate = Addr (*)();
 using FnTouchListenerSetSwallow = void (*)(Addr, bool);
 using FnAddEventListenerSgp = void (*)(Addr, Addr, Addr);
@@ -1435,6 +1458,11 @@ inline void assign_libcxx_str(Addr base, Addr dst_addr, const char* cstr) {
         reinterpret_cast<LibcxxString*>(dst_addr), cstr ? cstr : "");
 }
 
+inline void node_set_scale(Addr node, float s) {
+    const Addr vt = *reinterpret_cast<const Addr*>(node);
+    reinterpret_cast<void (*)(Addr, float)>(*reinterpret_cast<const Addr*>(vt + 0x80))(node, s);
+}
+
 inline void node_set_position(Addr node, float x, float y) {
     const Addr vt = *reinterpret_cast<const Addr*>(node);
     const Vec2 p{x, y};
@@ -1486,12 +1514,57 @@ inline void label_set_cstr(Addr base, Addr label, const char* text) {
     destroy_libcxx_str(base, s);
 }
 
+inline void uitext_set_cstr(Addr base, Addr text_node, const char* text) {
+    LibcxxString s{};
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&s), text);
+    reinterpret_cast<FnLabelSetString>(base + kFnUiTextSetString)(text_node, &s);
+    destroy_libcxx_str(base, s);
+}
+
+inline Addr create_scale9(Addr base, const char* path,
+                          float tex_w, float tex_h,
+                          float cap_x, float cap_y, float cap_w, float cap_h,
+                          float pre_w, float pre_h, float scale) {
+    const Addr s9 = reinterpret_cast<FnScale9Create>(base + kFnScale9Create)();
+    if (!s9) return 0;
+    LibcxxString f{};
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&f), path);
+    const Rect full{0.0f, 0.0f, tex_w, tex_h};
+    const Rect cap{cap_x, cap_y, cap_w, cap_h};
+    const Addr vt = *reinterpret_cast<const Addr*>(s9);
+    const bool ok = reinterpret_cast<FnScale9InitWithFile>(
+        *reinterpret_cast<const Addr*>(vt + 0x508))(s9, &f, &full, &cap);
+    destroy_libcxx_str(base, f);
+    if (!ok) return 0;
+    node_set_content_size(s9, pre_w, pre_h);
+    node_set_anchor(s9, 0.0f, 0.0f);
+    node_set_scale(s9, scale);
+    node_set_position(s9, 0.0f, 0.0f);
+    node_set_cascade_opacity(s9, true);
+    return s9;
+}
+
+inline Addr create_ttf_label(Addr base, const char* text, const char* font_file,
+                             float font_size,
+                             uint8_t r, uint8_t g, uint8_t b) {
+    LibcxxString s{};
+    LibcxxString f{};
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&s), text);
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&f), font_file);
+    const Addr lbl = reinterpret_cast<FnLabelCreateWithTTF>(base + kFnLabelCreateWithTTF)(&s, &f, font_size);
+    destroy_libcxx_str(base, f);
+    destroy_libcxx_str(base, s);
+    if (!lbl) return 0;
+    node_set_color(lbl, r, g, b);
+    return lbl;
+}
+
 inline Addr create_sys_label(Addr base, const char* text, float font_size, float max_w,
                              uint8_t r, uint8_t g, uint8_t b) {
     const Addr lbl = reinterpret_cast<FnLabelCreate>(base + kFnLabelCreate)();
     if (!lbl) return 0;
     LibcxxString font{};
-    assign_libcxx_str(base, reinterpret_cast<Addr>(&font), "sans-serif");
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&font), "sans-serif-medium");
     reinterpret_cast<FnLabelSetSystemFontName>(base + kFnLabelSetSystemFontName)(lbl, &font);
     destroy_libcxx_str(base, font);
     reinterpret_cast<FnLabelSetSystemFontSize>(base + kFnLabelSetSystemFontSize)(lbl, font_size);
@@ -1942,26 +2015,49 @@ void jni_open_chat_input() {
 Addr g_chat_touch_vt[11]{};
 bool g_chat_touch_vt_init = false;
 
-// Bottom-left overlay geometry in Cocos2d-x scene coordinates (above native Quit/Back + Sticker bar)
-constexpr float kChatPillX = 18.0f;
-constexpr float kChatPillY = 64.0f;
-constexpr float kChatPillW = 126.0f;
-constexpr float kChatPillH = 42.0f;
+// Native Arcaea Link Play Chat overlay dimensions (Cocos2d-x design units)
+constexpr float kChatPillW = 172.0f;
+constexpr float kChatPillH = 45.0f;
 
-constexpr float kChatBubbleX = 152.0f;
-constexpr float kChatBubbleY = 64.0f;
-constexpr float kChatBubbleW = 430.0f;
-constexpr float kChatBubbleH = 42.0f;
+constexpr float kChatBubbleW = 462.0f;
+constexpr float kChatBubbleH = 50.16f;
 
-constexpr float kChatPanelX = 18.0f;
-constexpr float kChatPanelY = 112.0f;
-constexpr float kChatPanelW = 460.0f;
-constexpr float kChatPanelH = 252.0f;
+constexpr float kChatPanelW = 511.5f;
+constexpr float kChatPanelH = 231.0f;
 
-constexpr float kChatSendX = kChatPanelX + 12.0f;
-constexpr float kChatSendY = kChatPanelY + 10.0f;
-constexpr float kChatSendW = kChatPanelW - 24.0f;
-constexpr float kChatSendH = 40.0f;
+constexpr float kChatSendLocalX = 96.0f;
+constexpr float kChatSendLocalY = 10.0f;
+constexpr float kChatSendW = 396.0f;
+constexpr float kChatSendH = 34.0f;
+
+void truncate_utf8_codepoints(const char* src, char* dst, size_t dst_cap, size_t max_cp) {
+    if (!dst || dst_cap == 0) return;
+    if (!src) {
+        dst[0] = '\0';
+        return;
+    }
+    size_t pos = 0;
+    size_t cp = 0;
+    const unsigned char* p = reinterpret_cast<const unsigned char*>(src);
+    while (*p && cp < max_cp) {
+        size_t clen = 1;
+        if ((*p & 0x80u) == 0u) clen = 1;
+        else if ((*p & 0xE0u) == 0xC0u) clen = 2;
+        else if ((*p & 0xF0u) == 0xE0u) clen = 3;
+        else if ((*p & 0xF8u) == 0xF0u) clen = 4;
+        if (pos + clen + 4 >= dst_cap) break;
+        for (size_t k = 0; k < clen && *p; ++k) {
+            dst[pos++] = static_cast<char>(*p++);
+        }
+        ++cp;
+    }
+    if (*p && pos + 3 < dst_cap) {
+        dst[pos++] = '.';
+        dst[pos++] = '.';
+        dst[pos++] = '.';
+    }
+    dst[pos] = '\0';
+}
 
 bool chat_cb_on_touch_began(ChatTouchCb*, Addr const* touch_ptr, Addr const*) {
     if (!g_chat_root || !touch_ptr || !*touch_ptr) return false;
@@ -1971,9 +2067,9 @@ bool chat_cb_on_touch_began(ChatTouchCb*, Addr const* touch_ptr, Addr const*) {
 
     const Vec2 loc = call_touch_get_location(base + kFnTouchGetLocation, *touch_ptr);
 
-    // 1. Toggle pill hit
-    if (loc.x >= kChatPillX && loc.x <= kChatPillX + kChatPillW &&
-        loc.y >= kChatPillY && loc.y <= kChatPillY + kChatPillH) {
+    // 1. Toggle hex pill hit
+    if (loc.x >= g_chat_cur_pill_x && loc.x <= g_chat_cur_pill_x + kChatPillW &&
+        loc.y >= g_chat_cur_pill_y && loc.y <= g_chat_cur_pill_y + kChatPillH) {
         pthread_mutex_lock(&g_chat_mu);
         g_chat_panel_open = !g_chat_panel_open;
         if (g_chat_panel_open) {
@@ -1984,20 +2080,21 @@ bool chat_cb_on_touch_began(ChatTouchCb*, Addr const* touch_ptr, Addr const*) {
         return true;
     }
 
-    // 2. Open panel hits
+    // 2. Open crystal tray hits
     bool open = false;
     pthread_mutex_lock(&g_chat_mu);
     open = g_chat_panel_open;
     pthread_mutex_unlock(&g_chat_mu);
 
     if (open) {
-        if (loc.x >= kChatSendX && loc.x <= kChatSendX + kChatSendW &&
-            loc.y >= kChatSendY && loc.y <= kChatSendY + kChatSendH) {
+        if (loc.x >= g_chat_cur_send_x && loc.x <= g_chat_cur_send_x + kChatSendW &&
+            loc.y >= g_chat_cur_send_y && loc.y <= g_chat_cur_send_y + kChatSendH) {
+            g_chat_send_flash_expire_ns = monotonic_now_ns() + 180000000ll;
             jni_open_chat_input();
             return true;
         }
-        if (loc.x >= kChatPanelX && loc.x <= kChatPanelX + kChatPanelW &&
-            loc.y >= kChatPanelY && loc.y <= kChatPanelY + kChatPanelH) {
+        if (loc.x >= g_chat_cur_panel_x && loc.x <= g_chat_cur_panel_x + kChatPanelW &&
+            loc.y >= g_chat_cur_panel_y && loc.y <= g_chat_cur_panel_y + kChatPanelH) {
             return true;
         }
     }
@@ -2024,105 +2121,185 @@ void reset_chat_ui_ptrs() {
     g_chat_ui_scene = 0;
     g_chat_root = 0;
     g_chat_pill_bg = 0;
+    g_chat_pill_norm = 0;
+    g_chat_pill_press = 0;
     g_chat_pill_label = 0;
     g_chat_bubble_bg = 0;
     g_chat_bubble_label = 0;
     g_chat_panel_bg = 0;
     g_chat_panel_title = 0;
     for (size_t i = 0; i < kChatPanelRows; ++i) g_chat_row_labels[i] = 0;
+    g_chat_send_norm = 0;
+    g_chat_send_press = 0;
     g_chat_send_btn_label = 0;
+    g_chat_send_flash_expire_ns = 0;
+    g_chat_layout_mode = -1;
+}
+
+void apply_chat_layout_mode(bool inline_bar) {
+    const int mode = inline_bar ? 1 : 0;
+    if (mode == g_chat_layout_mode) return;
+    g_chat_layout_mode = mode;
+
+    const float pill_x = inline_bar ? 298.0f : 18.0f;
+    const float pill_y = inline_bar ? 16.0f : 65.0f;
+    const float bub_x = inline_bar ? 462.0f : 196.0f;
+    const float bub_y = inline_bar ? 13.5f : 62.5f;
+    const float panel_x = 18.0f;
+    const float panel_y = inline_bar ? 65.0f : 114.0f;
+
+    g_chat_cur_pill_x = pill_x;
+    g_chat_cur_pill_y = pill_y;
+    g_chat_cur_panel_x = panel_x;
+    g_chat_cur_panel_y = panel_y;
+    g_chat_cur_send_x = panel_x + kChatSendLocalX;
+    g_chat_cur_send_y = panel_y + kChatSendLocalY;
+
+    if (g_chat_pill_bg) node_set_position(g_chat_pill_bg, pill_x, pill_y);
+    if (g_chat_bubble_bg) node_set_position(g_chat_bubble_bg, bub_x, bub_y);
+    if (g_chat_panel_bg) node_set_position(g_chat_panel_bg, panel_x, panel_y);
 }
 
 void build_chat_overlay(Addr base, Addr director, Addr scene) {
     reset_chat_ui_ptrs();
-    if (!base || !director || !scene) return;
+    if (!base || !director || !scene || !g_chat_ui_pins_ok) return;
 
     const Addr root = reinterpret_cast<FnNodeCreate>(base + kFnNodeCreate)();
     if (!root) return;
+    node_set_anchor(root, 0.0f, 0.0f);
     node_set_position(root, 0.0f, 0.0f);
 
-    // [Chat] pill
-    const Color4B pill_col{18u, 24u, 40u, 220u};
-    const Addr pill = reinterpret_cast<FnLayerColorCreate>(base + kFnLayerColorCreate)(&pill_col);
+    // 1. Native Hex [Chat] button (unscaled 1.0f container + Scale9Sprite lobby-options-btn + Exo-SemiBold)
+    const Addr pill = reinterpret_cast<FnNodeCreate>(base + kFnNodeCreate)();
     if (!pill) return;
+    node_set_anchor(pill, 0.0f, 0.0f);
     node_set_content_size(pill, kChatPillW, kChatPillH);
-    node_set_position(pill, kChatPillX, kChatPillY);
+    node_set_cascade_opacity(pill, true);
     node_add_child_z(root, pill, 2);
 
-    const Addr pill_lbl = create_sys_label(base, "Chat", 20.0f, 0.0f, 235u, 245u, 255u);
+    const Addr pill_norm = create_scale9(
+        base, "layouts/multiplayer/lobby-options-btn.png",
+        197.0f, 45.0f, 42.0f, 12.0f, 113.0f, 21.0f,
+        kChatPillW, kChatPillH, 1.0f);
+    if (pill_norm) node_add_child_z(pill, pill_norm, 0);
+
+    const Addr pill_press = create_scale9(
+        base, "layouts/multiplayer/lobby-options-btn-pressed.png",
+        197.0f, 45.0f, 42.0f, 12.0f, 113.0f, 21.0f,
+        kChatPillW, kChatPillH, 1.0f);
+    if (pill_press) {
+        node_set_visible(pill_press, false);
+        node_add_child_z(pill, pill_press, 0);
+    }
+
+    const Addr pill_lbl = create_ttf_label(
+        base, "Chat", "Fonts/Exo-SemiBold.ttf", 19.0f, 245u, 242u, 252u);
     if (pill_lbl) {
         node_set_anchor(pill_lbl, 0.5f, 0.5f);
         node_set_position(pill_lbl, kChatPillW * 0.5f, kChatPillH * 0.5f);
-        node_add_child_z(pill, pill_lbl, 1);
+        node_add_child_z(pill, pill_lbl, 2);
     }
 
-    // 4.0s auto-fading speech bubble
-    const Color4B bub_col{14u, 20u, 34u, 224u};
-    const Addr bub = reinterpret_cast<FnLayerColorCreate>(base + kFnLayerColorCreate)(&bub_col);
+    // 2. Native 4.0s auto-fading violet hex speech bubble (extra-message.png Scale9Sprite)
+    const Addr bub = reinterpret_cast<FnNodeCreate>(base + kFnNodeCreate)();
     if (bub) {
-        node_set_cascade_opacity(bub, true);
+        node_set_anchor(bub, 0.0f, 0.0f);
         node_set_content_size(bub, kChatBubbleW, kChatBubbleH);
-        node_set_position(bub, kChatBubbleX, kChatBubbleY);
+        node_set_cascade_opacity(bub, true);
         node_set_visible(bub, false);
         node_add_child_z(root, bub, 2);
 
-        const Addr bub_lbl = create_sys_label(base, "", 18.0f, kChatBubbleW - 20.0f, 240u, 244u, 252u);
+        const Addr bub_s9 = create_scale9(
+            base, "layouts/multiplayer/voting/extra-message.png",
+            608.0f, 76.0f, 110.0f, 22.0f, 388.0f, 32.0f,
+            700.0f, 76.0f, 0.66f);
+        if (bub_s9) node_add_child_z(bub, bub_s9, 0);
+
+        const Addr bub_lbl = create_sys_label(base, "", 15.5f, 312.0f, 248u, 242u, 255u);
         if (bub_lbl) {
             node_set_anchor(bub_lbl, 0.0f, 0.5f);
-            node_set_position(bub_lbl, 10.0f, kChatBubbleH * 0.5f);
-            node_add_child_z(bub, bub_lbl, 1);
+            node_set_position(bub_lbl, 78.0f, 25.0f);
+            node_add_child_z(bub, bub_lbl, 2);
             g_chat_bubble_label = bub_lbl;
         }
         g_chat_bubble_bg = bub;
     }
 
-    // 5-line expandable chat panel
-    const Color4B panel_col{14u, 18u, 32u, 234u};
-    const Addr panel = reinterpret_cast<FnLayerColorCreate>(base + kFnLayerColorCreate)(&panel_col);
+    // 3. Native StickerTray crystal 5-line chat panel (sticker-tray.png Scale9Sprite @ 0.55f)
+    const Addr panel = reinterpret_cast<FnNodeCreate>(base + kFnNodeCreate)();
     if (panel) {
+        node_set_anchor(panel, 0.0f, 0.0f);
         node_set_content_size(panel, kChatPanelW, kChatPanelH);
-        node_set_position(panel, kChatPanelX, kChatPanelY);
+        node_set_cascade_opacity(panel, true);
         node_set_visible(panel, false);
         node_add_child_z(root, panel, 3);
 
-        const Addr hdr_lbl = create_sys_label(base, "Link Play Chat", 18.0f, kChatPanelW - 24.0f, 150u, 205u, 255u);
+        const Addr tray_s9 = create_scale9(
+            base, "layouts/multiplayer/sticker_tray/sticker-tray.png",
+            1334.0f, 314.0f, 805.0f, 95.0f, 440.0f, 120.0f,
+            930.0f, 420.0f, 0.55f);
+        if (tray_s9) node_add_child_z(panel, tray_s9, 0);
+
+        const Addr hdr_lbl = create_ttf_label(
+            base, "LINK PLAY CHAT", "Fonts/Exo-SemiBold.ttf", 16.0f, 224u, 204u, 255u);
         if (hdr_lbl) {
             node_set_anchor(hdr_lbl, 0.0f, 0.5f);
-            node_set_position(hdr_lbl, 12.0f, kChatPanelH - 18.0f);
-            node_add_child_z(panel, hdr_lbl, 1);
+            node_set_position(hdr_lbl, 22.0f, 184.0f);
+            node_add_child_z(panel, hdr_lbl, 2);
             g_chat_panel_title = hdr_lbl;
         }
 
         for (size_t i = 0; i < kChatPanelRows; ++i) {
-            const Addr rlbl = create_sys_label(base, "", 17.0f, kChatPanelW - 24.0f, 236u, 240u, 248u);
+            const Addr rlbl = create_sys_label(base, "", 15.5f, 468.0f, 236u, 240u, 248u);
             if (rlbl) {
                 node_set_anchor(rlbl, 0.0f, 0.5f);
-                const float ry = kChatPanelH - 48.0f - static_cast<float>(i) * 32.0f;
-                node_set_position(rlbl, 12.0f, ry);
-                node_add_child_z(panel, rlbl, 1);
+                const float ry = 156.0f - static_cast<float>(i) * 25.0f;
+                node_set_position(rlbl, 22.0f, ry);
+                node_add_child_z(panel, rlbl, 2);
                 g_chat_row_labels[i] = rlbl;
             }
         }
 
-        const Color4B send_col{46u, 84u, 142u, 240u};
-        const Addr send_bg = reinterpret_cast<FnLayerColorCreate>(base + kFnLayerColorCreate)(&send_col);
-        if (send_bg) {
-            node_set_content_size(send_bg, kChatSendW, kChatSendH);
-            node_set_position(send_bg, 12.0f, 10.0f);
-            node_add_child_z(panel, send_bg, 2);
+        // Native OAuth hex textbox button inside lower-right glass shelf (clears bottom-left notch).
+        // Note: layouts/1080/ assets load at 1.5x contentScaleFactor (376.67x34.67 pts), so Rect::ZERO + 1.0f scale maps 1:1.
+        const Addr send_node = reinterpret_cast<FnNodeCreate>(base + kFnNodeCreate)();
+        if (send_node) {
+            node_set_anchor(send_node, 0.0f, 0.0f);
+            node_set_content_size(send_node, kChatSendW, kChatSendH);
+            node_set_position(send_node, kChatSendLocalX, kChatSendLocalY);
+            node_set_cascade_opacity(send_node, true);
+            node_add_child_z(panel, send_node, 2);
 
-            const Addr slbl = create_sys_label(base, "Send Message...", 18.0f, 0.0f, 245u, 250u, 255u);
+            const Addr send_norm = create_scale9(
+                base, "layouts/1080/network/oauth/oauth-textbox.png",
+                0.0f, 0.0f, 32.0f, 9.0f, 312.0f, 16.0f,
+                kChatSendW, kChatSendH, 1.0f);
+            if (send_norm) node_add_child_z(send_node, send_norm, 0);
+
+            const Addr send_press = create_scale9(
+                base, "layouts/1080/network/oauth/oauth-textbox-pressed.png",
+                0.0f, 0.0f, 32.0f, 9.0f, 312.0f, 16.0f,
+                kChatSendW, kChatSendH, 1.0f);
+            if (send_press) {
+                node_set_visible(send_press, false);
+                node_add_child_z(send_node, send_press, 0);
+            }
+
+            const Addr slbl = create_ttf_label(
+                base, "Send Message...", "Fonts/Exo-Medium.ttf", 15.5f, 228u, 218u, 246u);
             if (slbl) {
                 node_set_anchor(slbl, 0.5f, 0.5f);
                 node_set_position(slbl, kChatSendW * 0.5f, kChatSendH * 0.5f);
-                node_add_child_z(send_bg, slbl, 1);
+                node_add_child_z(send_node, slbl, 2);
                 g_chat_send_btn_label = slbl;
             }
+            g_chat_send_norm = send_norm;
+            g_chat_send_press = send_press;
         }
         g_chat_panel_bg = panel;
     }
 
-    // Touch listener attached to root at z=90000
+    // Touch listener attached to root
     const Addr listener = reinterpret_cast<FnTouchListenerCreate>(base + kFnTouchListenerCreate)();
     const Addr ed = *reinterpret_cast<const Addr*>(director + 0xb0);
     if (listener && ed) {
@@ -2140,6 +2317,8 @@ void build_chat_overlay(Addr base, Addr director, Addr scene) {
     g_chat_ui_scene = scene;
     g_chat_root = root;
     g_chat_pill_bg = pill;
+    g_chat_pill_norm = pill_norm;
+    g_chat_pill_press = pill_press;
     g_chat_pill_label = pill_lbl;
 }
 
@@ -2180,6 +2359,51 @@ bool scene_has_blocking_modal(Addr base, Addr scene) {
         base + kVtDialogLayerV2);
 }
 
+bool is_sticker_tray_expanded(Addr base, Addr scene, Addr svt) {
+    if (!base || !scene) return false;
+    const Addr st_vt = base + kVtStickerTray;
+    if (svt == base + kVtSongSelectScene) {
+        const Addr st = *reinterpret_cast<const Addr*>(scene + 0x4c8);
+        if (st && *reinterpret_cast<const Addr*>(st) == st_vt &&
+            *reinterpret_cast<const uint8_t*>(st + 0x434) != 0u) {
+            return true;
+        }
+    }
+    const Addr vec = *reinterpret_cast<const Addr*>(scene + 0x140);
+    if (!vec) return false;
+    const Addr begin = *reinterpret_cast<const Addr*>(vec);
+    const Addr end = *reinterpret_cast<const Addr*>(vec + 8);
+    if (!begin || end <= begin || (end - begin) > 4096) return false;
+    size_t checked = 0;
+    for (Addr p = begin; p < end && checked < 64; p += 8, ++checked) {
+        const Addr child = *reinterpret_cast<const Addr*>(p);
+        if (!child || *reinterpret_cast<const uint8_t*>(child + 0x1c1) == 0u) continue;
+        if (*reinterpret_cast<const Addr*>(child) == st_vt &&
+            *reinterpret_cast<const uint8_t*>(child + 0x434) != 0u) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool compute_chat_layout_inline(Addr base, Addr scene, Addr svt) {
+    if (!base || !scene || svt != base + kVtSongSelectScene) return false;
+    const uint32_t lp_drawer_mode = *reinterpret_cast<const uint32_t*>(scene + 0x4b0);
+    if (lp_drawer_mode != 0u) return true;
+    const Addr lobby = *reinterpret_cast<const Addr*>(scene + 0x4b8);
+    if (lobby && *reinterpret_cast<const Addr*>(lobby) == base + kVtLobbyLayer &&
+        *reinterpret_cast<const uint8_t*>(lobby + 0x1c1) != 0u) {
+        return true;
+    }
+    const Addr voting = *reinterpret_cast<const Addr*>(scene + 0x4c0);
+    if (voting && *reinterpret_cast<const Addr*>(voting) == base + kVtVotingLayer &&
+        *reinterpret_cast<const uint8_t*>(voting + 0x1c1) != 0u) {
+        return true;
+    }
+    return node_has_visible_vt_depth2(
+        scene, base + kVtReadyUpLayer, base + kVtReadyUpLayer, base + kVtReadyUpLayer);
+}
+
 void refresh_chat_ui_nodes(Addr base, int64_t now_ns) {
     if (!g_chat_root) return;
 
@@ -2211,6 +2435,9 @@ void refresh_chat_ui_nodes(Addr base, int64_t now_ns) {
     pthread_mutex_unlock(&g_chat_mu);
 
     if (dirty) {
+        if (g_chat_pill_norm) node_set_visible(g_chat_pill_norm, !open);
+        if (g_chat_pill_press) node_set_visible(g_chat_pill_press, open);
+
         if (g_chat_pill_label) {
             char pbuf[32]{};
             if (open) {
@@ -2220,7 +2447,7 @@ void refresh_chat_ui_nodes(Addr base, int64_t now_ns) {
             } else {
                 std::snprintf(pbuf, sizeof(pbuf), "Chat");
             }
-            label_set_cstr(base, g_chat_pill_label, pbuf);
+            uitext_set_cstr(base, g_chat_pill_label, pbuf);
         }
 
         if (g_chat_panel_bg) {
@@ -2230,18 +2457,18 @@ void refresh_chat_ui_nodes(Addr base, int64_t now_ns) {
         if (g_chat_panel_title) {
             char hbuf[48]{};
             if (room[0]) {
-                std::snprintf(hbuf, sizeof(hbuf), "Link Play Chat [%s]", room);
+                std::snprintf(hbuf, sizeof(hbuf), "LINK PLAY CHAT  [%s]", room);
             } else {
-                std::snprintf(hbuf, sizeof(hbuf), "Link Play Chat");
+                std::snprintf(hbuf, sizeof(hbuf), "LINK PLAY CHAT");
             }
-            label_set_cstr(base, g_chat_panel_title, hbuf);
+            uitext_set_cstr(base, g_chat_panel_title, hbuf);
         }
 
         static constexpr Color3B kPlayerCols[4] = {
-            {139u, 233u, 253u},
-            {255u, 158u, 199u},
-            {255u, 224u, 130u},
-            {165u, 242u, 160u},
+            {195u, 232u, 255u},
+            {252u, 198u, 238u},
+            {255u, 230u, 168u},
+            {196u, 242u, 216u},
         };
         for (size_t i = 0; i < kChatPanelRows; ++i) {
             if (!g_chat_row_labels[i]) continue;
@@ -2252,7 +2479,7 @@ void refresh_chat_ui_nodes(Addr base, int64_t now_ns) {
                 node_set_color(g_chat_row_labels[i], c.r, c.g, c.b);
                 label_set_cstr(base, g_chat_row_labels[i], line);
             } else if (i == 0 && snap_n == 0) {
-                node_set_color(g_chat_row_labels[i], 150u, 160u, 180u);
+                node_set_color(g_chat_row_labels[i], 158u, 148u, 184u);
                 label_set_cstr(base, g_chat_row_labels[i], "No messages yet.");
             } else {
                 label_set_cstr(base, g_chat_row_labels[i], "");
@@ -2261,22 +2488,28 @@ void refresh_chat_ui_nodes(Addr base, int64_t now_ns) {
 
         if (g_chat_send_btn_label) {
             if (notice[0] && now_ns < notice_exp) {
-                label_set_cstr(base, g_chat_send_btn_label, notice);
+                uitext_set_cstr(base, g_chat_send_btn_label, notice);
             } else {
-                label_set_cstr(base, g_chat_send_btn_label, "Send Message...");
+                uitext_set_cstr(base, g_chat_send_btn_label, "Send Message...");
             }
         }
 
         if (g_chat_bubble_label && bubble[0]) {
-            label_set_cstr(base, g_chat_bubble_label, bubble);
+            char short_bub[220]{};
+            truncate_utf8_codepoints(bubble, short_bub, sizeof(short_bub), 48);
+            label_set_cstr(base, g_chat_bubble_label, short_bub);
         }
     }
+
+    const bool send_flash = (g_chat_send_flash_expire_ns > 0 && now_ns < g_chat_send_flash_expire_ns);
+    if (g_chat_send_norm) node_set_visible(g_chat_send_norm, !send_flash);
+    if (g_chat_send_press) node_set_visible(g_chat_send_press, send_flash);
 
     if (g_chat_send_btn_label && notice[0] && now_ns >= notice_exp) {
         pthread_mutex_lock(&g_chat_mu);
         g_chat_notice[0] = '\0';
         pthread_mutex_unlock(&g_chat_mu);
-        label_set_cstr(base, g_chat_send_btn_label, "Send Message...");
+        uitext_set_cstr(base, g_chat_send_btn_label, "Send Message...");
     }
 
     if (g_chat_bubble_bg) {
@@ -2354,20 +2587,31 @@ void step_lp_chat(Addr base, Addr director, Addr scene, Addr svt, bool is_game) 
         reset_chat_ui_ptrs();
     }
 
-    if (!can_show_scene || scene_has_blocking_modal(base, scene)) {
+    const bool st_open = can_show_scene && is_sticker_tray_expanded(base, scene, svt);
+    if (st_open) {
+        pthread_mutex_lock(&g_chat_mu);
+        if (g_chat_panel_open) {
+            g_chat_panel_open = false;
+            g_chat_ui_dirty = true;
+        }
+        pthread_mutex_unlock(&g_chat_mu);
+    }
+
+    if (!can_show_scene || st_open || scene_has_blocking_modal(base, scene)) {
         if (g_chat_root) {
             node_set_visible(g_chat_root, false);
         }
         return;
     }
 
-    if (!g_chat_root) {
+    if (!g_chat_root && g_chat_ui_pins_ok) {
         build_chat_overlay(base, director, scene);
         pthread_mutex_lock(&g_chat_mu);
         g_chat_ui_dirty = true;
         pthread_mutex_unlock(&g_chat_mu);
     }
     if (g_chat_root) {
+        apply_chat_layout_mode(compute_chat_layout_inline(base, scene, svt));
         node_set_visible(g_chat_root, true);
         refresh_chat_ui_nodes(base, monotonic_now_ns());
     }
@@ -3062,6 +3306,10 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
     g_char_mgr_ok =
         (*reinterpret_cast<const uint32_t*>(base + kPinCharMgrAddr0) == kPinCharMgrWord0) &&
         (*reinterpret_cast<const uint32_t*>(base + kPinCharMgrAddr8) == kPinCharMgrWord8);
+    g_chat_ui_pins_ok =
+        (*reinterpret_cast<const uint32_t*>(base + kFnSpriteCreate) == 0xa9be7bfdu) &&
+        (*reinterpret_cast<const uint32_t*>(base + kFnScale9Create) == 0xa9be7bfdu) &&
+        (*reinterpret_cast<const uint32_t*>(base + kFnLabelCreateWithTTF) == 0xfc1d0fe8u);
     std::memset(g_pin_hash, 0xff, sizeof(g_pin_hash));
 
     fn_eglGetCurrentContext = reinterpret_cast<void* (*)()>(dlsym(RTLD_DEFAULT, "eglGetCurrentContext"));
@@ -3125,7 +3373,7 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
 
     g_installed.store(ok, std::memory_order_release);
     __android_log_print(ANDROID_LOG_INFO, TAG,
-        "Hooks active (base=%p files_dir=%s ok=%d mode=" AKAINE_PERF_MODE "-r18-x10 tier=%c tex_budget=%lluMB avail=%lluMB static_prewarm=%d predictive=%d jacket_pin=%d char_pin=%d af_pref=%d chat_jni=%d api=%s)",
+        "Hooks active (base=%p files_dir=%s ok=%d mode=" AKAINE_PERF_MODE "-r18-x10 tier=%c tex_budget=%lluMB avail=%lluMB static_prewarm=%d predictive=%d jacket_pin=%d char_pin=%d af_pref=%d chat_jni=%d chat_ui_pins=%d api=%s)",
         reinterpret_cast<void*>(base),
         g_files_dir[0] ? g_files_dir : "<unset>",
         ok ? 1 : 0,
@@ -3138,6 +3386,7 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
         g_char_mgr_ok ? 1 : 0,
         af_pref ? 1 : 0,
         g_chat_cls ? 1 : 0,
+        g_chat_ui_pins_ok ? 1 : 0,
         g_api_origin);
     return ok ? JNI_TRUE : JNI_FALSE;
 }

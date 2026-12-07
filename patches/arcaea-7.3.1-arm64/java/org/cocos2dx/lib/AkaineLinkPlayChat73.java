@@ -5,16 +5,23 @@ import android.app.AlertDialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.GradientDrawable;
 import android.text.InputFilter;
 import android.text.InputType;
 import android.util.Log;
+import android.util.TypedValue;
+import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowManager;
 import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.BufferedReader;
 import java.io.InputStream;
@@ -176,8 +183,48 @@ public final class AkaineLinkPlayChat73 {
                 sDialogOpen = true;
                 try {
                     final float density = act.getResources().getDisplayMetrics().density;
-                    final int padH = (int) (20 * density);
-                    final int padV = (int) (10 * density);
+                    final int screenW = act.getResources().getDisplayMetrics().widthPixels;
+                    final int dp6 = Math.round(6f * density);
+                    final int dp8 = Math.round(8f * density);
+                    final int dp10 = Math.round(10f * density);
+                    final int dp12 = Math.round(12f * density);
+                    final int dp14 = Math.round(14f * density);
+                    final int dp18 = Math.round(18f * density);
+                    final int dp20 = Math.round(20f * density);
+                    final int stroke1 = Math.max(1, Math.round(1.0f * density));
+                    final int stroke15 = Math.max(2, Math.round(1.5f * density));
+
+                    GradientDrawable cardBg = new GradientDrawable();
+                    cardBg.setColor(0xF21E182B);
+                    cardBg.setCornerRadius(dp10);
+                    cardBg.setStroke(stroke15, 0xFFA896CC);
+
+                    LinearLayout card = new LinearLayout(act);
+                    card.setOrientation(LinearLayout.VERTICAL);
+                    card.setBackground(cardBg);
+                    card.setPadding(dp18, dp14, dp18, dp14);
+
+                    String room = sRoomCode;
+                    String title = (room != null && room.length() > 0)
+                            ? ("LINK PLAY CHAT  [" + room + "]")
+                            : "LINK PLAY CHAT";
+
+                    TextView hdr = new TextView(act);
+                    hdr.setText(title);
+                    hdr.setTextColor(0xFFE2D2FF);
+                    hdr.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+                    hdr.setTypeface(Typeface.DEFAULT_BOLD);
+                    hdr.setLetterSpacing(0.06f);
+                    LinearLayout.LayoutParams hdrLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    hdrLp.bottomMargin = dp10;
+                    card.addView(hdr, hdrLp);
+
+                    GradientDrawable inputBg = new GradientDrawable();
+                    inputBg.setColor(0xFF120E1C);
+                    inputBg.setCornerRadius(dp6);
+                    inputBg.setStroke(stroke1, 0xFF6E5C94);
 
                     final EditText input = new EditText(act);
                     input.setSingleLine(true);
@@ -185,40 +232,82 @@ public final class AkaineLinkPlayChat73 {
                     input.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_EXTRACT_UI);
                     input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(MAX_LEN) });
                     input.setHint("Type message (max 80 chars)...");
-                    input.setTextColor(Color.WHITE);
-                    input.setHintTextColor(0xFFB0B8C8);
-
-                    FrameLayout box = new FrameLayout(act);
-                    box.setPadding(padH, padV, padH, padV);
-                    box.addView(input, new FrameLayout.LayoutParams(
+                    input.setTextColor(0xFFF7F4FF);
+                    input.setHintTextColor(0xFF9586B5);
+                    input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15f);
+                    input.setBackground(inputBg);
+                    input.setPadding(dp12, dp10, dp12, dp10);
+                    card.addView(input, new LinearLayout.LayoutParams(
                             ViewGroup.LayoutParams.MATCH_PARENT,
                             ViewGroup.LayoutParams.WRAP_CONTENT));
 
-                    String room = sRoomCode;
-                    String title = (room != null && room.length() > 0)
-                            ? ("Link Play Chat [" + room + "]")
-                            : "Link Play Chat";
+                    LinearLayout btnRow = new LinearLayout(act);
+                    btnRow.setOrientation(LinearLayout.HORIZONTAL);
+                    btnRow.setGravity(Gravity.END);
+                    LinearLayout.LayoutParams rowLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    rowLp.topMargin = dp14;
+                    card.addView(btnRow, rowLp);
+
+                    GradientDrawable cancelBg = new GradientDrawable();
+                    cancelBg.setColor(0xFF2B233D);
+                    cancelBg.setCornerRadius(dp6);
+                    cancelBg.setStroke(stroke1, 0xFF6A5B8A);
+
+                    TextView cancelBtn = new TextView(act);
+                    cancelBtn.setText("Cancel");
+                    cancelBtn.setTextColor(0xFFD4C8EC);
+                    cancelBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    cancelBtn.setGravity(Gravity.CENTER);
+                    cancelBtn.setBackground(cancelBg);
+                    cancelBtn.setPadding(dp20, dp8, dp20, dp8);
+                    cancelBtn.setClickable(true);
+                    btnRow.addView(cancelBtn, new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT));
+
+                    GradientDrawable sendBg = new GradientDrawable();
+                    sendBg.setColor(0xFF5D438C);
+                    sendBg.setCornerRadius(dp6);
+                    sendBg.setStroke(stroke1, 0xFFC6B2F0);
+
+                    TextView sendBtn = new TextView(act);
+                    sendBtn.setText("Send");
+                    sendBtn.setTextColor(Color.WHITE);
+                    sendBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f);
+                    sendBtn.setTypeface(Typeface.DEFAULT_BOLD);
+                    sendBtn.setGravity(Gravity.CENTER);
+                    sendBtn.setBackground(sendBg);
+                    sendBtn.setPadding(dp20, dp8, dp20, dp8);
+                    sendBtn.setClickable(true);
+                    LinearLayout.LayoutParams sendLp = new LinearLayout.LayoutParams(
+                            ViewGroup.LayoutParams.WRAP_CONTENT,
+                            ViewGroup.LayoutParams.WRAP_CONTENT);
+                    sendLp.leftMargin = dp10;
+                    btnRow.addView(sendBtn, sendLp);
 
                     AlertDialog.Builder builder = new AlertDialog.Builder(
                             act, android.R.style.Theme_DeviceDefault_Dialog_Alert);
-                    builder.setTitle(title);
-                    builder.setView(box);
-                    builder.setPositiveButton("Send", new DialogInterface.OnClickListener() {
+                    builder.setView(card);
+
+                    final AlertDialog dialog = builder.create();
+                    cancelBtn.setOnClickListener(new View.OnClickListener() {
                         @Override
-                        public void onClick(DialogInterface dialog, int which) {
+                        public void onClick(View v) {
+                            hideKeyboardAndRestoreImmersive(act, input);
+                            dialog.dismiss();
+                        }
+                    });
+                    sendBtn.setOnClickListener(new View.OnClickListener() {
+                        @Override
+                        public void onClick(View v) {
                             String txt = input.getText() != null ? input.getText().toString() : "";
                             hideKeyboardAndRestoreImmersive(act, input);
                             enqueueSend(txt);
+                            dialog.dismiss();
                         }
                     });
-                    builder.setNegativeButton("Cancel", new DialogInterface.OnClickListener() {
-                        @Override
-                        public void onClick(DialogInterface dialog, int which) {
-                            hideKeyboardAndRestoreImmersive(act, input);
-                        }
-                    });
-
-                    final AlertDialog dialog = builder.create();
                     input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
                         @Override
                         public boolean onEditorAction(TextView v, int actionId, KeyEvent event) {
@@ -245,6 +334,14 @@ public final class AkaineLinkPlayChat73 {
                         }
                     });
                     dialog.show();
+                    Window win = dialog.getWindow();
+                    if (win != null) {
+                        win.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                        int targetW = Math.min(Math.round(460f * density), Math.max(Math.round(280f * density), screenW - Math.round(36f * density)));
+                        win.setLayout(targetW, ViewGroup.LayoutParams.WRAP_CONTENT);
+                        win.clearFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | WindowManager.LayoutParams.FLAG_ALT_FOCUSABLE_IM);
+                        win.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE);
+                    }
                     input.requestFocus();
                     input.postDelayed(new Runnable() {
                         @Override
