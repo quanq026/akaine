@@ -82,6 +82,9 @@ constexpr Addr kFnPlaySfx = 0xc5c460;
 constexpr Addr kFnRefRelease = 0x10c1aa0;
 constexpr Addr kFnAddImageAsync = 0xe0b21c;
 constexpr Addr kFnDirectorGetInstance = 0x7f8224;
+constexpr Addr kFnFileUtilsGetInstance = 0x8c5dd0;
+constexpr uint32_t kPinFileUtils0 = 0xa9be7bfdu;   // @ 0x8c5dd0: stp x29, x30, [sp, #-0x20]!
+constexpr uint32_t kPinFileUtils10 = 0xf9417294u;  // @ 0x8c5de0: ldr x20, [x20, #0x2e0]
 constexpr Addr kFnUserDefaultGetInstance = 0x119ae6c;
 constexpr Addr kFnUserDefaultGetBool = 0x17ac0dc;
 constexpr Addr kFnUserDefaultSetBool = 0x1131468;
@@ -213,6 +216,7 @@ uint64_t g_frame_count = 0;
 bool g_jacket_helper_ok = false;
 bool g_char_mgr_ok = false;
 bool g_chat_ui_pins_ok = false;
+bool g_file_utils_ok = false;
 
 void* (*fn_eglGetCurrentContext)() = nullptr;
 void* g_last_egl_ctx = nullptr;
@@ -253,16 +257,23 @@ bool g_prewarm_dirty = false;
 uint64_t g_prewarm_last_save_frame = 0;
 
 // Predictive on-highlight song & equipped partner queue (strictly owned by GLThread)
+constexpr int64_t kScrollIdleGateNs = 200000000ll;   // 200 ms scroll-idle gate (60/120/144/165 Hz invariant)
+constexpr int64_t kPredictDebounceNs = 240000000ll;  // 240 ms highlight settle before predictive preload
+constexpr int64_t kSceneLruSettleNs = 450000000ll;   // 450 ms post-transition settle before LRU scan
+
 char g_predict_ring[kPredictRingCap][kMaxPathLen]{};
 size_t g_predict_head = 0;
 size_t g_predict_tail = 0;
 Addr g_last_pred_song = 0;
 uint32_t g_last_pred_diff = 0xffffffffu;
+Addr g_cand_pred_song = 0;
+uint32_t g_cand_pred_diff = 0xffffffffu;
+int64_t g_cand_pred_since_ns = 0;
 int32_t g_last_equipped_char_id = -1;
 uint64_t g_predict_queued = 0;
 bool g_predict_pending_pin = false;
 
-// Scroll-Idle Gate state (weak-GPU upload protection on SongSelect/PackSelect)
+// Scroll-Idle Gate & scene-settle LRU state (protects SongSelect/PackSelect across 60–165 Hz)
 uint64_t g_pack_scroll_frame = 0;
 float g_last_pack_scroll_x = 0.0f;
 float g_last_pack_scroll_y = 0.0f;
@@ -272,7 +283,9 @@ float g_last_song_scroll_y = 0.0f;
 uint64_t g_song_group_scroll_frame = 0;
 float g_last_song_group_scroll_x = 0.0f;
 float g_last_song_group_scroll_y = 0.0f;
-uint64_t g_last_scroll_active_frame = 0;
+int64_t g_last_scroll_active_ns = 0;
+Addr g_lru_last_scene = 0;
+int64_t g_lru_scene_enter_ns = 0;
 
 // April Fools Mode state
 struct AfEntry {
@@ -806,6 +819,34 @@ inline void call_get_jacket_path(Addr fn_addr, Addr diff_obj, uint32_t is256, Li
           "cc", "memory");
 }
 
+inline void destroy_libcxx_str(Addr base, LibcxxString& s) {
+    if ((s.tag & 1u) != 0u && s.ptr != nullptr) {
+        reinterpret_cast<FnOperatorDelete>(base + kPltOperatorDelete)(s.ptr);
+    }
+    std::memset(&s, 0, sizeof(s));
+}
+
+inline void assign_libcxx_str(Addr base, Addr dst_addr, const char* cstr) {
+    reinterpret_cast<FnStringAssignCstr>(base + kPltStringAssignCstr)(
+        reinterpret_cast<LibcxxString*>(dst_addr), cstr ? cstr : "");
+}
+
+bool is_asset_file_exist(Addr base, const char* rel) {
+    if (!rel || !rel[0]) return false;
+    if (!base || !g_file_utils_ok) return true;
+    using FnFileUtilsGet = Addr (*)();
+    using FnIsFileExist = bool (*)(Addr, const LibcxxString*);
+    const Addr fu = reinterpret_cast<FnFileUtilsGet>(base + kFnFileUtilsGetInstance)();
+    if (!fu) return true;
+    const Addr vt = *reinterpret_cast<const Addr*>(fu);
+    if (!vt) return true;
+    LibcxxString s{};
+    assign_libcxx_str(base, reinterpret_cast<Addr>(&s), rel);
+    const bool ok = reinterpret_cast<FnIsFileExist>(*reinterpret_cast<const Addr*>(vt + 0x110))(fu, &s);
+    destroy_libcxx_str(base, s);
+    return ok;
+}
+
 void enqueue_predict_path(const char* p) {
     if (!p) return;
     if (g_predict_head > 0 && g_predict_head == g_predict_tail) {
@@ -833,7 +874,7 @@ bool is_valid_bg_id(const char* s, size_t len) {
     return true;
 }
 
-void enqueue_bg_from_str(Addr str_addr, char (&seen_bgs)[4][65], size_t& seen_cnt) {
+void enqueue_bg_from_str(Addr base, Addr str_addr, char (&seen_bgs)[4][65], size_t& seen_cnt) {
     if (!str_addr || seen_cnt >= 4) return;
     const char* ptr = nullptr;
     size_t len = 0;
@@ -849,13 +890,22 @@ void enqueue_bg_from_str(Addr str_addr, char (&seen_bgs)[4][65], size_t& seen_cn
     std::memcpy(seen_bgs[seen_cnt], id, len + 1);
     ++seen_cnt;
 
+    // Match Arcaea's getBgPath (0xbfc650..0xbfc6d8): load img/bg/1080/<id>.jpg if present,
+    // only fall back to img/bg/<id>.jpg if missing, and skip nonexistent _clear.png variants.
     char buf[kMaxPathLen]{};
     int n = std::snprintf(buf, sizeof(buf), "img/bg/1080/%s.jpg", id);
-    if (n > 0 && static_cast<size_t>(n) < sizeof(buf)) enqueue_predict_path(buf);
+    if (n > 0 && static_cast<size_t>(n) < sizeof(buf) && is_asset_file_exist(base, buf)) {
+        enqueue_predict_path(buf);
+    } else {
+        n = std::snprintf(buf, sizeof(buf), "img/bg/%s.jpg", id);
+        if (n > 0 && static_cast<size_t>(n) < sizeof(buf) && is_asset_file_exist(base, buf)) {
+            enqueue_predict_path(buf);
+        }
+    }
     n = std::snprintf(buf, sizeof(buf), "img/bg/1080/%s_clear.png", id);
-    if (n > 0 && static_cast<size_t>(n) < sizeof(buf)) enqueue_predict_path(buf);
-    n = std::snprintf(buf, sizeof(buf), "img/bg/%s.jpg", id);
-    if (n > 0 && static_cast<size_t>(n) < sizeof(buf)) enqueue_predict_path(buf);
+    if (n > 0 && static_cast<size_t>(n) < sizeof(buf) && is_asset_file_exist(base, buf)) {
+        enqueue_predict_path(buf);
+    }
 }
 
 void poll_equipped_partner() {
@@ -944,15 +994,23 @@ void predict_song_assets(Addr song, uint32_t diff) {
     char seen_bgs[4][65]{};
     size_t seen_cnt = 0;
     if (d != 0) {
-        enqueue_bg_from_str(d + 0x88, seen_bgs, seen_cnt);
-        enqueue_bg_from_str(d + 0xa0, seen_bgs, seen_cnt);
+        enqueue_bg_from_str(base, d + 0x88, seen_bgs, seen_cnt);
+        enqueue_bg_from_str(base, d + 0xa0, seen_bgs, seen_cnt);
     }
-    enqueue_bg_from_str(song + 0x100, seen_bgs, seen_cnt);
-    enqueue_bg_from_str(song + 0x118, seen_bgs, seen_cnt);
+    enqueue_bg_from_str(base, song + 0x100, seen_bgs, seen_cnt);
+    enqueue_bg_from_str(base, song + 0x118, seen_bgs, seen_cnt);
 
     __android_log_print(ANDROID_LOG_INFO, TAG,
         "Predictive preload queued: song=%s diff=%u items=%zu",
         sid[0] ? sid : "?", diff, g_predict_tail - g_predict_head);
+}
+
+void request_predict_song(Addr song, uint32_t diff) {
+    if (!g_predictive_enabled || !is_owner() || !song || diff >= 5u) return;
+    if (song == g_cand_pred_song && diff == g_cand_pred_diff) return;
+    g_cand_pred_song = song;
+    g_cand_pred_diff = diff;
+    g_cand_pred_since_ns = monotonic_now_ns();
 }
 
 inline void mul_mat4_2d(const float* p, const float* l, float* out16) {
@@ -1216,6 +1274,12 @@ void step_async_prewarm(Addr director) {
         poll_equipped_partner();
     }
 
+    const int64_t now_ns = monotonic_now_ns();
+    const bool scroll_active = is_songselect && (g_last_scroll_active_ns != 0) &&
+                               ((now_ns - g_last_scroll_active_ns) < kScrollIdleGateNs);
+    const bool scene_settled = (g_lru_scene_enter_ns == 0) ||
+                               ((now_ns - g_lru_scene_enter_ns) >= kSceneLruSettleNs);
+
     if (g_predictive_enabled && is_songselect && (g_frame_count & 7ull) == 0ull) {
         if (*reinterpret_cast<const uint8_t*>(scene + 0x1c0) == 1u &&
             *reinterpret_cast<const uint8_t*>(scene + 0x1c1) == 1u &&
@@ -1225,9 +1289,21 @@ void step_async_prewarm(Addr director) {
             const Addr cur_song = state ? *reinterpret_cast<const Addr*>(state + 0x30) : 0;
             const uint32_t cur_diff = state ? *reinterpret_cast<const uint32_t*>(state + 0x28) : 5u;
             if (cur_song && is_playable_difficulty(cur_song, cur_diff)) {
-                predict_song_assets(cur_song, cur_diff);
+                request_predict_song(cur_song, cur_diff);
             }
         }
+    }
+
+    if (g_predictive_enabled && is_songselect && !scroll_active &&
+        g_cand_pred_song != 0 && (now_ns - g_cand_pred_since_ns) >= kPredictDebounceNs) {
+        if (g_cand_pred_song != g_last_pred_song || g_cand_pred_diff != g_last_pred_diff) {
+            predict_song_assets(g_cand_pred_song, g_cand_pred_diff);
+        }
+    }
+
+    // Scroll-Idle Gate: pause BOTH predictive & static uploads while SongSelect/PackSelect is actively scrolling
+    if (scroll_active) {
+        return;
     }
 
     const Addr tc = *reinterpret_cast<const Addr*>(director + 0xf8);
@@ -1280,11 +1356,6 @@ void step_async_prewarm(Addr director) {
     // Priority 2: Static universal UI/Pack/ALL-Themes/Gameplay/Result prewarm (Tier S & Tier A only)
     if (!g_static_prewarm_enabled) return;
 
-    // Scroll-Idle Gate: pause static prewarm uploads while SongSelect/PackSelect is actively scrolling (protects weak GPUs)
-    if (is_songselect && g_frame_count < g_last_scroll_active_frame + 12ull) {
-        return;
-    }
-
     if (g_prewarm_cursor >= g_prewarm_count) {
         if (!g_prewarm_done_logged && g_prewarm_queued > 0) {
             g_prewarm_done_logged = true;
@@ -1314,7 +1385,7 @@ void step_async_prewarm(Addr director) {
 
     if (in_flight >= max_in_flight) return;
 
-    if (g_prewarm_queued > 0 && in_flight == 0u && (g_frame_count & 31ull) != 0ull) {
+    if (g_prewarm_queued > 0 && in_flight == 0u && scene_settled && (g_frame_count & 31ull) != 0ull) {
         maintain_texture_cache_lru(director);
     }
 
@@ -1448,18 +1519,6 @@ bool is_local_chart_stub_or_missing(Addr song, uint32_t diff) {
         }
     }
     return false;
-}
-
-inline void destroy_libcxx_str(Addr base, LibcxxString& s) {
-    if ((s.tag & 1u) != 0u && s.ptr != nullptr) {
-        reinterpret_cast<FnOperatorDelete>(base + kPltOperatorDelete)(s.ptr);
-    }
-    std::memset(&s, 0, sizeof(s));
-}
-
-inline void assign_libcxx_str(Addr base, Addr dst_addr, const char* cstr) {
-    reinterpret_cast<FnStringAssignCstr>(base + kPltStringAssignCstr)(
-        reinterpret_cast<LibcxxString*>(dst_addr), cstr ? cstr : "");
 }
 
 inline void node_set_scale(Addr node, float s) {
@@ -2707,6 +2766,13 @@ void hook_mainLoop(Addr director) {
     const Addr scene = director ? *reinterpret_cast<const Addr*>(director + 0x140) : 0;
     const Addr svt = scene ? *reinterpret_cast<const Addr*>(scene) : 0;
     const bool is_game = (base != 0 && svt == base + kVtGameScene);
+    const int64_t now_ns = monotonic_now_ns();
+    if (scene != g_lru_last_scene) {
+        g_lru_last_scene = scene;
+        g_lru_scene_enter_ns = now_ns;
+        g_cand_pred_song = 0;
+        g_cand_pred_diff = 0xffffffffu;
+    }
 
     if (is_game && g_af_active_song != 0) {
         if (*reinterpret_cast<const Addr*>(scene + 0x318) == g_af_active_song) {
@@ -2733,7 +2799,7 @@ void hook_mainLoop(Addr director) {
             }
         }
     }
-    if (!is_game && (g_frame_count & 31) == 0) {
+    if (!is_game && (g_frame_count & 31) == 0 && (now_ns - g_lru_scene_enter_ns) >= kSceneLruSettleNs) {
         maintain_texture_cache_lru(director);
     }
     step_async_prewarm(director);
@@ -2747,13 +2813,14 @@ void hook_songGroupCellVisit(Addr self, Addr renderer, const float* parent_mat, 
         if (g_song_group_scroll_frame + 1ull == g_frame_count &&
             (std::fabs(parent_mat[12] - g_last_song_group_scroll_x) > 0.5f ||
              std::fabs(parent_mat[13] - g_last_song_group_scroll_y) > 0.5f)) {
-            g_last_scroll_active_frame = g_frame_count;
+            g_last_scroll_active_ns = monotonic_now_ns();
         }
         g_last_song_group_scroll_x = parent_mat[12];
         g_last_song_group_scroll_y = parent_mat[13];
         g_song_group_scroll_frame = g_frame_count;
     }
-    if (cell_offscreen(self, parent_mat, 160.0f)) return;
+    // Only cull collapsed SongGroupCell containers ([self + 0x5a1] != 0); expanded groups delegate to child SongSelectionCell culling.
+    if (*reinterpret_cast<const uint8_t*>(self + 0x5a1) != 0u && cell_offscreen(self, parent_mat, 160.0f)) return;
     orig_songGroupCellVisit(self, renderer, parent_mat, flags, arg4);
 }
 
@@ -2762,7 +2829,7 @@ void hook_packCellVisit(Addr self, Addr renderer, const float* parent_mat, uint3
         if (g_pack_scroll_frame + 1ull == g_frame_count &&
             (std::fabs(parent_mat[12] - g_last_pack_scroll_x) > 0.5f ||
              std::fabs(parent_mat[13] - g_last_pack_scroll_y) > 0.5f)) {
-            g_last_scroll_active_frame = g_frame_count;
+            g_last_scroll_active_ns = monotonic_now_ns();
         }
         g_last_pack_scroll_x = parent_mat[12];
         g_last_pack_scroll_y = parent_mat[13];
@@ -2777,7 +2844,7 @@ void hook_songCellVisit(Addr self, Addr renderer, const float* parent_mat, uint3
         if (g_song_scroll_frame + 1ull == g_frame_count &&
             (std::fabs(parent_mat[12] - g_last_song_scroll_x) > 0.5f ||
              std::fabs(parent_mat[13] - g_last_song_scroll_y) > 0.5f)) {
-            g_last_scroll_active_frame = g_frame_count;
+            g_last_scroll_active_ns = monotonic_now_ns();
         }
         g_last_song_scroll_x = parent_mat[12];
         g_last_song_scroll_y = parent_mat[13];
@@ -2811,7 +2878,7 @@ void hook_diffClosureInvoke(Addr closure, Addr* ref_ptr, uint32_t* event_ptr) {
                         if (best >= 0) {
                             reinterpret_cast<FnSongHighlight>(base + kFnSongHighlight)(
                                 access, song, static_cast<uint32_t>(best), 0u, 0u, 1u, 0u, 0u, -1);
-                            predict_song_assets(song, static_cast<uint32_t>(best));
+                            request_predict_song(song, static_cast<uint32_t>(best));
                         }
                     }
                     return;
@@ -2826,7 +2893,7 @@ void hook_diffClosureInvoke(Addr closure, Addr* ref_ptr, uint32_t* event_ptr) {
         const Addr cur_song = state ? *reinterpret_cast<const Addr*>(state + 0x30) : 0;
         const uint32_t cur_diff = state ? *reinterpret_cast<const uint32_t*>(state + 0x28) : 5u;
         if (cur_song && is_playable_difficulty(cur_song, cur_diff)) {
-            predict_song_assets(cur_song, cur_diff);
+            request_predict_song(cur_song, cur_diff);
         }
     }
 }
@@ -2925,7 +2992,7 @@ void hook_songSelectedThunk(Addr delegate_this, Addr song, uint32_t diff, uint32
                     if (best >= 0 && access) {
                         reinterpret_cast<FnSongHighlight>(base + kFnSongHighlight)(
                             access, song, static_cast<uint32_t>(best), 0u, 0u, 1u, 0u, 0u, -1);
-                        predict_song_assets(song, static_cast<uint32_t>(best));
+                        request_predict_song(song, static_cast<uint32_t>(best));
                     }
                     return;
                 }
@@ -2945,11 +3012,20 @@ void hook_songSelectedThunk(Addr delegate_this, Addr song, uint32_t diff, uint32
                 return;
             }
             if ((w5 & 1u) == 0u && is_playable_difficulty(song, diff)) {
-                predict_song_assets(song, diff);
+                request_predict_song(song, diff);
             }
         }
     }
     orig_songSelectedThunk(delegate_this, song, diff, w3, x4, w5, w6);
+}
+
+bool is_active_gamescene() {
+    const Addr base = g_base.load(std::memory_order_relaxed);
+    if (!base || !is_owner()) return false;
+    const Addr director = reinterpret_cast<FnDirectorGetInstance>(base + kFnDirectorGetInstance)();
+    if (!director) return false;
+    const Addr scene = *reinterpret_cast<const Addr*>(director + 0x140);
+    return scene && (*reinterpret_cast<const Addr*>(scene) == base + kVtGameScene);
 }
 
 bool hook_resultInit(
@@ -2962,7 +3038,7 @@ bool hook_resultInit(
     const uint32_t gauge_mode = static_cast<uint32_t>(stk0 & 0xffffffffu);
     const bool is_hard_like = (gauge_mode == 2u) || (gauge_mode >= 6u && gauge_mode <= 13u);
     bool force_failed = false;
-    if (is_hard_like) {
+    if (is_hard_like && is_active_gamescene()) {
         if (!(hp_s0 > 0.0f)) {
             if (hp_s0 > -0.99f) {
                 __android_log_print(ANDROID_LOG_WARN, TAG,
@@ -3350,12 +3426,17 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
     g_predict_tail = 0;
     g_last_pred_song = 0;
     g_last_pred_diff = 0xffffffffu;
+    g_cand_pred_song = 0;
+    g_cand_pred_diff = 0xffffffffu;
+    g_cand_pred_since_ns = 0;
     g_last_equipped_char_id = -1;
     g_predict_pending_pin = false;
     g_pack_scroll_frame = 0;
     g_song_scroll_frame = 0;
     g_song_group_scroll_frame = 0;
-    g_last_scroll_active_frame = 0;
+    g_last_scroll_active_ns = 0;
+    g_lru_last_scene = 0;
+    g_lru_scene_enter_ns = 0;
     reset_chat_ui_ptrs();
     init_chat_jni(env);
 
@@ -3386,6 +3467,9 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
         (*reinterpret_cast<const uint32_t*>(base + kFnSpriteCreate) == 0xa9be7bfdu) &&
         (*reinterpret_cast<const uint32_t*>(base + kFnScale9Create) == 0xa9be7bfdu) &&
         (*reinterpret_cast<const uint32_t*>(base + kFnLabelCreateWithTTF) == 0xfc1d0fe8u);
+    g_file_utils_ok =
+        (*reinterpret_cast<const uint32_t*>(base + kFnFileUtilsGetInstance) == kPinFileUtils0) &&
+        (*reinterpret_cast<const uint32_t*>(base + kFnFileUtilsGetInstance + 0x10) == kPinFileUtils10);
     std::memset(g_pin_hash, 0xff, sizeof(g_pin_hash));
 
     fn_eglGetCurrentContext = reinterpret_cast<void* (*)()>(dlsym(RTLD_DEFAULT, "eglGetCurrentContext"));
@@ -3449,7 +3533,7 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
 
     g_installed.store(ok, std::memory_order_release);
     __android_log_print(ANDROID_LOG_INFO, TAG,
-        "Hooks active (base=%p files_dir=%s ok=%d mode=" AKAINE_PERF_MODE "-r18-x10 tier=%c tex_budget=%lluMB avail=%lluMB static_prewarm=%d predictive=%d jacket_pin=%d char_pin=%d af_pref=%d chat_jni=%d chat_ui_pins=%d api=%s)",
+        "Hooks active (base=%p files_dir=%s ok=%d mode=" AKAINE_PERF_MODE "-r18-x10 tier=%c tex_budget=%lluMB avail=%lluMB static_prewarm=%d predictive=%d jacket_pin=%d char_pin=%d file_pin=%d af_pref=%d chat_jni=%d chat_ui_pins=%d api=%s)",
         reinterpret_cast<void*>(base),
         g_files_dir[0] ? g_files_dir : "<unset>",
         ok ? 1 : 0,
@@ -3460,6 +3544,7 @@ Java_org_cocos2dx_lib_AkainePerf73_prepareNative(JNIEnv* env, jclass) {
         g_predictive_enabled ? 1 : 0,
         g_jacket_helper_ok ? 1 : 0,
         g_char_mgr_ok ? 1 : 0,
+        g_file_utils_ok ? 1 : 0,
         af_pref ? 1 : 0,
         g_chat_cls ? 1 : 0,
         g_chat_ui_pins_ok ? 1 : 0,
