@@ -28,7 +28,8 @@ std::atomic<unsigned> active_epoch{0};
 std::atomic<unsigned> fallback_log_count{0};
 thread_local unsigned render_epoch = 0;
 unsigned sequence = 0;
-int cache_directory = -1;  // Published once via active_epoch.
+int cache_directory = -1;  // <files_dir>/dl, published once via active_epoch.
+int files_directory = -1;  // <files_dir>, published once via active_epoch.
 bool installed = false;
 bool protection_failed = false;
 
@@ -45,46 +46,6 @@ const char* leaf(const char* path) {
     if (!path) return "";
     const char* slash = std::strrchr(path, '/');
     return slash ? slash + 1 : path;
-}
-
-bool has_wav_ext(const char* path) {
-    if (!path) return false;
-    const std::size_t len = std::strlen(path);
-    if (len < 4) return false;
-    const char* tail = path + len - 4;
-    auto lo = [](char c) -> char { return (c >= 'A' && c <= 'Z') ? static_cast<char>(c + 32) : c; };
-    return tail[0] == '.' && lo(tail[1]) == 'w' && lo(tail[2]) == 'a' && lo(tail[3]) == 'v';
-}
-
-bool parse_any_dl_wave(const char* uri,
-                       char (&song_buf)[akaine_sfx71::NAME_LIMIT],
-                       char (&name_buf)[akaine_sfx71::NAME_LIMIT]) {
-    constexpr std::size_t prefix = sizeof(akaine_sfx71::URI_PREFIX) - 1;
-    const std::size_t size = akaine_sfx71::bounded_length(uri, prefix + akaine_sfx71::NAME_LIMIT);
-    if (size <= prefix || size == prefix + akaine_sfx71::NAME_LIMIT ||
-        std::memcmp(uri, akaine_sfx71::URI_PREFIX, prefix) != 0) {
-        return false;
-    }
-    const char* song = uri + prefix;
-    const char* slash = static_cast<const char*>(std::memchr(song, '/', size - prefix));
-    if (!slash) return false;
-    const std::size_t song_size = static_cast<std::size_t>(slash - song);
-    const char* name = slash + 1;
-    const std::size_t name_size = size - prefix - song_size - 1;
-    if (!song_size || song_size >= akaine_sfx71::NAME_LIMIT ||
-        name_size <= 4 || name_size >= akaine_sfx71::NAME_LIMIT ||
-        song_size + name_size + 2 > akaine_sfx71::NAME_LIMIT) {
-        return false;
-    }
-    if (!akaine_sfx71::component(song, song_size) || !akaine_sfx71::component(name, name_size)) {
-        return false;
-    }
-    if (std::memcmp(name + name_size - 4, ".wav", 4) != 0) return false;
-    std::memcpy(song_buf, song, song_size);
-    song_buf[song_size] = '\0';
-    std::memcpy(name_buf, name, name_size);
-    name_buf[name_size] = '\0';
-    return true;
 }
 
 bool ensure_silent_wav(int dl_fd) {
@@ -169,9 +130,20 @@ int local_sound(void* system, const char* name, unsigned mode, void* extra, void
     } else {
         char song_buf[akaine_sfx71::NAME_LIMIT]{};
         char name_buf[akaine_sfx71::NAME_LIMIT]{};
-        if (parse_any_dl_wave(name, song_buf, name_buf)) {
+        if (akaine_sfx71::parse_any_dl_wave(name, song_buf, name_buf)) {
             const akaine_sfx71::WaveFile dynamic_wave{song_buf, name_buf};
             fd = akaine_sfx71::open_wave(cache_directory, dynamic_wave);
+        }
+    }
+
+    if (fd < 0 && files_directory >= 0) {
+        char song_buf[akaine_sfx71::NAME_LIMIT]{};
+        char name_buf[akaine_sfx71::NAME_LIMIT]{};
+        if (akaine_sfx71::parse_any_asset_song_wave(name, song_buf, name_buf)) {
+            fd = akaine_sfx71::open_bundle_wave(files_directory, song_buf, name_buf);
+            if (fd < 0 && std::strncmp(song_buf, "dl_", 3) == 0 && song_buf[3] != '\0') {
+                fd = akaine_sfx71::open_bundle_wave(files_directory, song_buf + 3, name_buf);
+            }
         }
     }
 
@@ -191,7 +163,7 @@ int local_sound(void* system, const char* name, unsigned mode, void* extra, void
 
     // Missing/unreadable arc-FX WAV fallback: supply valid silent PCM instead of letting
     // libfmodProvider.so throw an uncaught C++ exception (SIGABRT) on broken fancharts.
-    if (cache_directory >= 0 && has_wav_ext(name)) {
+    if (cache_directory >= 0 && akaine_sfx71::has_wav_ext(name)) {
         int silent_fd = open_silent_wav(cache_directory);
         if (silent_fd < 0 && ensure_silent_wav(cache_directory)) {
             silent_fd = open_silent_wav(cache_directory);
@@ -215,28 +187,33 @@ int local_sound(void* system, const char* name, unsigned mode, void* extra, void
     return result;
 }
 
-int open_cache(JNIEnv* env, jstring files_dir) {
-    if (!files_dir) return -1;
+bool open_directories(JNIEnv* env, jstring files_dir, int& out_files_fd, int& out_dl_fd) {
+    out_files_fd = -1;
+    out_dl_fd = -1;
+    if (!files_dir) return false;
     const char* path = env->GetStringUTFChars(files_dir, nullptr);
-    if (!path) return -1;
+    if (!path) return false;
     constexpr auto flags = O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW;
     const int parent = open(path, flags);
     env->ReleaseStringUTFChars(files_dir, path);
-    if (parent < 0) return -1;
+    if (parent < 0) return false;
     struct stat st = {};
-    int child = -1;
-    if (!fstat(parent, &st) && S_ISDIR(st.st_mode) && st.st_uid == geteuid()) {
-        child = openat(parent, "dl", flags);
-        if (child < 0 && errno == ENOENT && (!mkdirat(parent, "dl", 0700) || errno == EEXIST)) {
-            child = openat(parent, "dl", flags);
-        }
-        if (child >= 0 && (fstat(child, &st) || !S_ISDIR(st.st_mode) || st.st_uid != geteuid())) {
-            close(child);
-            child = -1;
-        }
+    if (fstat(parent, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != geteuid()) {
+        close(parent);
+        return false;
     }
-    close(parent);
-    return child;
+    int child = openat(parent, "dl", flags);
+    if (child < 0 && errno == ENOENT && (!mkdirat(parent, "dl", 0700) || errno == EEXIST)) {
+        child = openat(parent, "dl", flags);
+    }
+    if (child < 0 || fstat(child, &st) != 0 || !S_ISDIR(st.st_mode) || st.st_uid != geteuid()) {
+        if (child >= 0) close(child);
+        close(parent);
+        return false;
+    }
+    out_files_fd = parent;
+    out_dl_fd = child;
+    return true;
 }
 
 bool install(JNIEnv* env, jstring files_dir) {
@@ -268,12 +245,14 @@ bool install(JNIEnv* env, jstring files_dir) {
     const Address page = reinterpret_cast<Address>(slot) & ~(static_cast<Address>(page_size) - 1);
     // The reviewed provider's page-rounded RELRO region is 0x50000..0x54000.
     if (page < p.base || !contains(0x50000, 0x4000, page - p.base, page_size)) return false;
-    const int fd = open_cache(env, files_dir);
-    if (fd < 0) return false;
-    const bool silent_ok = ensure_silent_wav(fd);
+    int files_fd = -1;
+    int dl_fd = -1;
+    if (!open_directories(env, files_dir, files_fd, dl_fd)) return false;
+    const bool silent_ok = ensure_silent_wav(dl_fd);
     void* page_address = reinterpret_cast<void*>(page);
     if (mprotect(page_address, page_size, PROT_READ | PROT_WRITE)) {
-        close(fd);
+        close(dl_fd);
+        close(files_fd);
         return false;
     }
     original.store(reinterpret_cast<CreateSound>(approved), std::memory_order_release);
@@ -282,12 +261,15 @@ bool install(JNIEnv* env, jstring files_dir) {
         __atomic_store_n(slot, approved, __ATOMIC_RELEASE);
         const int restore = mprotect(page_address, page_size, PROT_READ);
         if (restore) __android_log_write(ANDROID_LOG_ERROR, "AkaineWav73", "Provider page restore failed");
-        close(fd);
+        close(dl_fd);
+        close(files_fd);
         protection_failed = true;
         return false;
     }
-    cache_directory = fd;
-    __android_log_print(ANDROID_LOG_INFO, "AkaineWav73", "WAV bridge ready (silent_fallback=%d)", silent_ok ? 1 : 0);
+    files_directory = files_fd;
+    cache_directory = dl_fd;
+    __android_log_print(ANDROID_LOG_INFO, "AkaineWav73",
+        "WAV bridge ready (cb_active=1 silent_fallback=%d)", silent_ok ? 1 : 0);
     return true;
 }
 }  // namespace

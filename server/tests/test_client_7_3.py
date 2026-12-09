@@ -342,7 +342,7 @@ class Client73Test(TestCase):
         headers = {'AppVersion': '7.3.1', 'Authorization': 'Bearer test-token'}
 
         def build_form(song_id, *, tamper=False):
-            token = '1145141919810'
+            nonce = '1145141919810'
             song_hash = 'a' * 32
             difficulty = 2
             perfect = 100
@@ -354,12 +354,12 @@ class Client73Test(TestCase):
             modifier = 0
             clear_type = 3
             raw = (
-                f'{token}{song_hash}{song_id}{difficulty}{score_val}'
+                f'{nonce}{song_hash}{song_id}{difficulty}{score_val}'
                 f'{shiny}{perfect}{near}{miss}{health}{modifier}{clear_type}'
             )
             sub_hash = '0' * 32 if tamper else md5(raw + md5(f'2000118{song_hash}'))
             return {
-                'song_token': token,
+                'song_token': nonce,
                 'song_hash': song_hash,
                 'song_id': song_id,
                 'difficulty': str(difficulty),
