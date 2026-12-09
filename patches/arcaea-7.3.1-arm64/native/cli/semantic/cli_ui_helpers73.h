@@ -219,7 +219,7 @@ inline const char* april_fools_target_for(const char* parent_id) {
         {"maliciousmischance", "mismal"},
         {"ifi", "ifirmx"},
         {"hivemind", "hivemindrmx"},
-        {"lovelessdress", "lfdyrmx"},
+        {"livefastdieyoung", "lfdyrmx"},
         {"unknownlevels", "unknownrmx"},
     };
     for (const auto& pair : kPairs) {

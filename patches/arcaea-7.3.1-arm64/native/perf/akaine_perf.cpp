@@ -305,14 +305,14 @@ struct AfEntry {
 constexpr size_t kAfCount = 9;
 constexpr AfEntry kAfEntries[kAfCount] = {
     {"ignotus", "ignotusafterburn", "Ignotus Afterburn", "Arcaea Sound Team", "170", 170.0f, "base_conflict", 1, "Nitro", 0, 15000},
-    {"redandblue", "redandblueandgreen", "Red and Blue and Green", "fn(ArcaeaSoundTeam)", "150", 150.0f, "base_conflict", 1, "Nitro", 0, 15000},
-    {"singularity", "singularityvvvip", "Singularity VVVIP", "Arcaea Sound Team against. ETIA.", "155", 155.0f, "single_conflict", 1, "Nitro", 0, 15000},
-    {"dropdead", "overdead", "overdead.", "non-melodic rager", "200", 200.0f, "base_conflict", 1, "Nitro", 0, 15000},
-    {"maliciousmischance", "mismal", "Mistempered Malignance", "s-don vs. Nitro (lowiro)", "170", 170.0f, "base_conflict", 1, "Nitro", 0, 15000},
-    {"ifi", "ifirmx", "0xe0e1ccull", "Silentroom vs. Nitro", "180", 180.0f, "base_conflict", 1, "Nitro", 0, 15000},
-    {"hivemind", "hivemindrmx", "HIVEMIND [overmind]", "katagiri", "200", 200.0f, "base_conflict", 1, "Nitro", 0, 15000},
-    {"lovelessdress", "lfdyrmx", "Loveless Dress (Remix)", "kanone", "184", 184.0f, "base_conflict", 1, "Nitro", 0, 15000},
-    {"unknownlevels", "unknownrmx", "Unknown Levels (Remix)", "Yuta Imai vs. Qlarabelle", "175", 175.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"redandblue", "redandblueandgreen", "Red and Blue and Green", "fn(ArcaeaSoundTeam)", "160", 160.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"singularity", "singularityvvvip", "Singularity VVVIP", "Arcaea Sound Team against. ETIA.", "175", 175.0f, "nijuusei-conflict-b", 1, "Nitro", 0, 15000},
+    {"dropdead", "overdead", "overdead.", "fn", "500", 500.0f, "base_conflict", 1, "Nitro", 0, 15000},
+    {"maliciousmischance", "mismal", "Mistempered Malignance", "s-don vs. nitro (lowiro)", "155", 155.0f, "vs_conflict", 1, "Nitro", 0, 15000},
+    {"ifi", "ifirmx", "0xe0e1ccull", "f\xe2\x86\x92" "n", "216", 216.0f, "vs_conflict", 1, "Nitro", 0, 15000},
+    {"hivemind", "hivemindrmx", "HIVEMIND INTERLINKED", "\xe3\x81\x8b\xe3\x81\x9f\xe3\x81\x8e\xe3\x82\x8a", "252", 252.0f, "observer_conflict", 1, "Nitro", 0, 15000},
+    {"livefastdieyoung", "lfdyrmx", "Live Faster Die Younger", "Dustvoxx", "200", 200.0f, "nijuusei2_conflict", 1, "Nitro", 0, 15000},
+    {"unknownlevels", "unknownrmx", "UNUSED LEVELS", "\xe3\x81\xb1\xe3\x82\x89\xe3\x81\xa9\xe3\x81\xa3\xe3\x81\xa8", "128-200", 200.0f, "nijuusei2_conflict", 1, "Nitro", 0, 15000},
 };
 
 std::atomic<bool> g_april_fools_enabled{false};
@@ -1770,10 +1770,10 @@ void show_april_fools_dialog(Addr base) {
         "2020  Singularity  ->  Singularity VVVIP\n"
         "2021  dropdead  ->  overdead.\n"
         "2022  Malicious Mischance  ->  Mistempered Malignance\n"
-        "2023  ifi  ->  0xe0e1ccull\n"
-        "2024  HIVEMIND  ->  HIVEMIND [overmind]\n"
-        "2025  Loveless Dress  ->  Loveless Dress (Remix)\n"
-        "2026  Unknown Levels  ->  Unknown Levels (Remix)\n\n"
+        "2023  #1f1e33  ->  0xe0e1ccull\n"
+        "2024  HIVEMIND  ->  HIVEMIND INTERLINKED\n"
+        "2025  Live Fast Die Young  ->  Live Faster Die Younger\n"
+        "2026  UNKNOWN LEVELS  ->  UNUSED LEVELS\n\n"
         "Have fun playing!";
 
     const Addr lbl = create_sys_label(base, kAfEnglishBody, 19.0f, 660.0f, 46u, 38u, 60u);

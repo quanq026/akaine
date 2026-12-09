@@ -64,5 +64,5 @@ def mission_claim(user_id):
 
         return success_return({
             'missions': r,
-            'user': user.to_dict()
+            'user': user.to_dict(app_version=request.headers.get('AppVersion'))
         })

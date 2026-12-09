@@ -1,7 +1,9 @@
 """7.3.1 server profile with disposable data and Flask's in-process client."""
 from base64 import b64encode
+from contextlib import closing
 from hashlib import sha256
 import json
+import sqlite3
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from types import SimpleNamespace
@@ -16,11 +18,13 @@ from core.client_packs import pack_ids_for_dynamic_user
 from core.config_manager import Config
 from core.constant import Constant
 from core.download import DownloadList, SonglistParser, UserDownload
-from core.error import NoAccess
+from core.error import NoAccess, NoData
+from core.song import Chart
+from core.util import md5
 from main import app as server_app, validate_runtime_config
 from core.sql import Connect, MemoryDatabase
 from tools.check_content import check_song_files
-from server import auth, others
+from server import auth, mission, others, score
 
 
 class Client73Test(TestCase):
@@ -293,3 +297,164 @@ class Client73Test(TestCase):
                 downloads = DownloadList(user=user, app_version='7.3.1')
                 downloads.add_songs(['axiumcrisis'])
                 self.assertEqual(set(downloads.urls), {'axiumcrisis'})
+
+    def test_april_fools_score_post_unranked_and_validation(self):
+        db_path = self.root / 'af_score.db'
+        with closing(sqlite3.connect(db_path)) as conn:
+            conn.executescript('''
+                create table user (
+                    user_id integer primary key,
+                    rating_ptt integer,
+                    song_id text
+                );
+                create table user_kvdata (
+                    user_id integer,
+                    class text,
+                    key text,
+                    idx integer,
+                    value text
+                );
+                create table best_score (
+                    user_id integer,
+                    song_id text,
+                    difficulty integer
+                );
+                create table recent30 (
+                    user_id integer,
+                    song_id text,
+                    difficulty integer
+                );
+                create table chart (
+                    song_id text primary key,
+                    rating_pst integer,
+                    rating_prs integer,
+                    rating_ftr integer,
+                    rating_byn integer,
+                    rating_etr integer
+                );
+                insert into user values (2000118, 1151, 'sayonarahatsukoi');
+                insert into user values (2000119, 1200, 'sayonarahatsukoi');
+            ''')
+
+        app = Flask(__name__)
+        app.register_blueprint(score.bp)
+        client = app.test_client()
+        headers = {'AppVersion': '7.3.1', 'Authorization': 'Bearer test-token'}
+
+        def build_form(song_id, *, tamper=False):
+            token = '1145141919810'
+            song_hash = 'a' * 32
+            difficulty = 2
+            perfect = 100
+            shiny = 50
+            near = 0
+            miss = 0
+            score_val = 10000050
+            health = 100
+            modifier = 0
+            clear_type = 3
+            raw = (
+                f'{token}{song_hash}{song_id}{difficulty}{score_val}'
+                f'{shiny}{perfect}{near}{miss}{health}{modifier}{clear_type}'
+            )
+            sub_hash = '0' * 32 if tamper else md5(raw + md5(f'2000118{song_hash}'))
+            return {
+                'song_token': token,
+                'song_hash': song_hash,
+                'song_id': song_id,
+                'difficulty': str(difficulty),
+                'score': str(score_val),
+                'shiny_perfect_count': str(shiny),
+                'perfect_count': str(perfect),
+                'near_count': str(near),
+                'miss_count': str(miss),
+                'health': str(health),
+                'modifier': str(modifier),
+                'clear_type': str(clear_type),
+                'beyond_gauge': '0',
+                'submission_hash': sub_hash,
+            }
+
+        with patch('server.score.Connect', lambda: Connect(str(db_path))), \
+                patch('server.auth.Connect', lambda: Connect(str(db_path))), \
+                patch('server.auth.UserAuth.token_get_id', lambda _self: 2000118), \
+                patch('core.download.get_song_file_md5', lambda *_a, **_kw: None), \
+                patch.object(Config, 'HIDE_GLOBAL_RANK_USER_IDS', []):
+            for af_song_id in ('unknownrmx', 'lfdyrmx'):
+                resp = client.post('/score/song', data=build_form(af_song_id), headers=headers)
+                self.assertEqual(resp.status_code, 200)
+                body = resp.get_json()
+                self.assertTrue(body['success'])
+                self.assertEqual(body['value'], {
+                    'user_rating': 11510,
+                    'finale_challenge_higher': False,
+                    'global_rank': 2,
+                    'finale_play_value': 0.0,
+                })
+
+            bad_resp = client.post('/score/song', data=build_form('unknownrmx', tamper=True), headers=headers)
+            bad_body = bad_resp.get_json()
+            self.assertFalse(bad_body['success'])
+            self.assertEqual(bad_body['error_code'], 107)
+
+        with closing(sqlite3.connect(db_path)) as conn:
+            self.assertEqual(conn.execute('select count(*) from best_score').fetchone()[0], 0)
+            self.assertEqual(conn.execute('select count(*) from recent30').fetchone()[0], 0)
+            self.assertEqual(
+                conn.execute('select song_id from user where user_id = 2000118').fetchone()[0],
+                'sayonarahatsukoi',
+            )
+
+    def test_missing_chart_raises_error_108_not_120(self):
+        db_path = self.root / 'chart_missing.db'
+        with closing(sqlite3.connect(db_path)) as conn:
+            conn.execute('''
+                create table chart (
+                    song_id text primary key,
+                    rating_pst integer,
+                    rating_prs integer,
+                    rating_ftr integer,
+                    rating_byn integer,
+                    rating_etr integer
+                )
+            ''')
+        with patch.object(Config, 'ALLOW_SCORE_WITH_NO_SONG', False), Connect(str(db_path)) as c:
+            with self.assertRaises(NoData) as ctx:
+                Chart(c, 'nonexistent_song_xyz', 2).select()
+            self.assertEqual(ctx.exception.error_code, 108)
+
+    def test_mission_claim_passes_app_version_to_user_to_dict(self):
+        db_path = self.root / 'mission_claim.db'
+        sqlite3.connect(db_path).close()
+
+        class _StubMission:
+            def __init__(self, _c):
+                pass
+            def user_claim_mission(self, _user):
+                pass
+            def to_dict(self, has_items=False):
+                return {'mission_id': 'stub_m', 'has_items': has_items}
+
+        captured = {}
+
+        def _fake_to_dict(self, client_pack_projection=None, app_version=None):
+            captured['app_version'] = app_version
+            return {'user_id': self.user_id, 'packs': []}
+
+        app = Flask(__name__)
+        app.register_blueprint(mission.bp)
+        client = app.test_client()
+        with patch('server.mission.Connect', lambda: Connect(str(db_path))), \
+                patch('server.auth.Connect', lambda: Connect(str(db_path))), \
+                patch('server.auth.UserAuth.token_get_id', lambda _self: 2000118), \
+                patch.dict(mission.MISSION_DICT, {'stub_m': _StubMission}), \
+                patch('server.mission.UserOnline.to_dict', _fake_to_dict):
+            resp = client.post(
+                '/mission/me/claim',
+                data={'mission_1': 'stub_m'},
+                headers={'AppVersion': '7.3.1', 'Authorization': 'Bearer test-token'},
+            )
+            self.assertEqual(resp.status_code, 200)
+            body = resp.get_json()
+            self.assertTrue(body['success'])
+            self.assertEqual(captured.get('app_version'), '7.3.1')

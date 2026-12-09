@@ -42,7 +42,7 @@ class Chart:
             if Config.ALLOW_SCORE_WITH_NO_SONG:
                 self.defnum = -10
             else:
-                raise NoData(f'The song `{self.song_id}` does not exist.', 120)
+                raise NoData(f'The song `{self.song_id}` does not exist.', 108)
         else:
             self.defnum = x[self.difficulty]
 

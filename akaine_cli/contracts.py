@@ -72,7 +72,7 @@ APRIL_FOOLS_TARGETS = {
     "maliciousmischance": "mismal",
     "ifi": "ifirmx",
     "hivemind": "hivemindrmx",
-    "lovelessdress": "lfdyrmx",
+    "livefastdieyoung": "lfdyrmx",
     "unknownlevels": "unknownrmx",
 }
 

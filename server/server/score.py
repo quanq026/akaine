@@ -7,7 +7,7 @@ from core.constant import Constant
 from core.course import CoursePlay
 from core.error import InputError
 from core.rank import RankList
-from core.score import UserPlay
+from core.score import UserPlay, rating_ptt_for_app_version
 from core.client_compat import character_row_for_app_version, uses_current_contract
 from core.sql import Connect
 from core.user import UserOnline
@@ -16,6 +16,18 @@ from .auth import auth_required
 from .func import arc_try, success_return
 
 bp = Blueprint('score', __name__, url_prefix='/score')
+
+APRIL_FOOLS_SONG_IDS = frozenset({
+    'ignotusafterburn',
+    'redandblueandgreen',
+    'singularityvvvip',
+    'overdead',
+    'mismal',
+    'ifirmx',
+    'hivemindrmx',
+    'lfdyrmx',
+    'unknownrmx',
+})
 
 
 def canonical_score_song_id(song_id):
@@ -74,7 +86,7 @@ def score_token_world(user_id):
             "token": x.song_token,
             'play_parameters': {},
         }
-        if skill_flag and skill_id:
+        if skill_flag and skill_id and x.invasion_flag != 1:
             r['play_parameters'] = {
                 skill_id: list(
                     map(lambda x: Constant.WORLD_VALUE_NAME_ENUM[int(x)], skill_flag)),
@@ -152,6 +164,7 @@ def song_score_post(user_id):
         x.rank_bonus = request.form.get('rank_bonus', type=int)
         x.maya_gauge = request.form.get('maya_gauge', type=int)
         x.nextstage_bonus = request.form.get('nextstage_bonus', type=int)
+        x.sp_lp_win_bonus = request.form.get('sp_lp_win_bonus', type=int)
         x.room_code = request.form.get('room_code')
         x.room_total_score = request.form.get('room_total_score', type=int)
         x.room_total_players = request.form.get('room_total_players', type=int)
@@ -159,6 +172,16 @@ def song_score_post(user_id):
             print(f'AKAINE_SCORE_DIAG rejected reason={x.validation_failure}')
             raise InputError('Invalid score.', 107)
         x.song.song_id = canonical_score_song_id(x.song.song_id)
+        if x.song.song_id in APRIL_FOOLS_SONG_IDS:
+            x.user.select_user_one_column('rating_ptt', 0, int)
+            return success_return({
+                'user_rating': rating_ptt_for_app_version(
+                    x.user.rating_ptt, request.headers.get('AppVersion')
+                ),
+                'finale_challenge_higher': False,
+                'global_rank': x.user.global_rank,
+                'finale_play_value': 0.0,
+            })
         x.upload_score()
         # room_code???
         return success_return(x.to_dict(

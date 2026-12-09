@@ -196,9 +196,15 @@ class SemanticCliTests(unittest.TestCase):
             "settings", "april_fools:1", "7.3.1", target=contracts.PRODUCTION,
         )
         # Play accepts April Fools target ID when april_fools is True, rejects when False.
+        self.assertEqual(contracts.APRIL_FOOLS_TARGETS["livefastdieyoung"], "lfdyrmx")
+        self.assertNotIn("lovelessdress", contracts.APRIL_FOOLS_TARGETS)
         protocol.validate_domain_response(
             {"screen": "gameplay", "gameplay": True, "april_fools": True, "song_id": "ifirmx", "difficulty": 2},
             "play", "ifi", "7.3.1", target=contracts.PRODUCTION,
+        )
+        protocol.validate_domain_response(
+            {"screen": "gameplay", "gameplay": True, "april_fools": True, "song_id": "lfdyrmx", "difficulty": 2},
+            "play", "livefastdieyoung", "7.3.1", target=contracts.PRODUCTION,
         )
         with self.assertRaises(contracts.CliError):
             protocol.validate_domain_response(
